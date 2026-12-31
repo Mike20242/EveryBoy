@@ -41,17 +41,17 @@ object BiosManager {
         ),
         SGB(
             fileName = "sgb_boot.bin",
-            displayTitle = "Super Game Boy (SGB · Exp)",
+            displayTitle = "Super Game Boy (SGB)",
             sizeSpec = "256 bytes",
-            description = "Experimental Super Game Boy boot ROM (A=0x01, JOYP packets, 256×224 border & palettes).",
+            description = "Super Game Boy boot ROM (A=0x01, JOYP packets, 256×224 border & palettes).",
             requiredSize = 256,
             optional = true
         ),
         SGB2(
             fileName = "sgb2_boot.bin",
-            displayTitle = "Super Game Boy 2 (SGB2 · Exp)",
+            displayTitle = "Super Game Boy 2 (SGB2)",
             sizeSpec = "256 bytes",
-            description = "Experimental Super Game Boy 2 boot ROM (A=0xFF, JOYP packets, 256×224 border & palettes).",
+            description = "Super Game Boy 2 boot ROM (A=0xFF, JOYP packets, 256×224 border & palettes).",
             requiredSize = 256,
             optional = true
         ),

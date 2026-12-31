@@ -2,28 +2,28 @@
 
 A pure-Rust, multi-console Android emulator (`com.everyboy.app`) supporting:
 
-- **Game Boy (DMG)** — classic olive-green 4-shade LCD, `Nintendo GAME BOY™` wordmark, and grayscale rendering
-- **Game Boy Pocket (GBP / MGB)** — metallic silver MGB-001 shell with `mgb_boot.bin` olive-silver LCD
-- **Game Boy Color (GBC)** — Atomic Purple translucent shell with dual-mode `.gb`/`.gbc` support
-- **Super Game Boy (SGB, experimental)** — `JOYP` packet receiver, `4×4` RGB555 palettes, `MASK_EN` freeze buffer, `256×224` border renderer, SameBoy `Super SAMEBOY` default border, and 8 selectable built-in color palettes
-- **Super Game Boy 2 (SGB2, experimental)** — dedicated `sgb2_boot.bin` support with the SameBoy `Super SAMEBOY 2` default border
-- **Game Boy Advance SP (GBA)** — Flame Red clamshell, ARM7TDMI core, automatic hardware GB/GBC backward compatibility, and **experimental GBA Video** (32/64 MiB Matrix Memory) playback
+- **Game Boy (DMG)** — classic olive-green 4-shade LCD, transparent `Nintendo GAME BOY™` logo, and grayscale rendering
+- **Game Boy Pocket (GBP / MGB)** — metallic silver MGB-001 shell, transparent `GAME BOY pocket` logo, and `mgb_boot.bin` olive-silver LCD
+- **Game Boy Color (GBC)** — Atomic Purple translucent shell, transparent horizontal `GAME BOY COLOR` logo, and dual-mode `.gb`/`.gbc` support
+- **Super Game Boy (SGB)** — Pocketvision-style portable TV shell (`POCKETVISION 25`), `JOYP` packet receiver, `4×4` RGB555 palettes, `MASK_EN` freeze buffer, `256×224` border renderer, SameBoy `Super SAMEBOY` default border, and 8 selectable built-in color palettes
+- **Super Game Boy 2 (SGB2)** — midnight-slate Pocketvision-style portable TV shell (`POCKETVISION 25S`) with dedicated `sgb2_boot.bin` support and the SameBoy `Super SAMEBOY 2` default border
+- **Game Boy Advance SP (GBA)** — Flame Red clamshell, transparent silver `GAME BOY ADVANCE®` logo, ARM7TDMI core, automatic hardware GB/GBC backward compatibility, and **experimental GBA Video** (32/64 MiB Matrix Memory) playback
 
 No proprietary BIOS images or ROM files are bundled in this repository or the built APKs.
 
 ## Features
 
 - **Authentic BIOS startup:** Switching consoles immediately boots the real imported BIOS startup screen until a cartridge is inserted.
-- **Super Game Boy / SGB2 (experimental):**
+- **Super Game Boy / SGB2:**
+  - Portable television shell inspired by vintage pocket TVs: glossy bezel with RGB ovals, `VHF / UHF` tuning scale, `CH CALL` dome button (`MENU`), `◁ TUNING ▷` rocker (`SELECT` / `START`), matte-black D-pad & `B`/`A` controls, and perforated dot-matrix speaker grille.
   - Full `JOYP` serial packet decoder (`PAL01/23/03/12`, `ATTR_BLK/LIN/DIV/CHR`, `PAL_SET/TRN`, `ATTR_SET/TRN`, `CHR_TRN`, `PCT_TRN`, `MLT_REQ`, `MASK_EN`, `PAL_PRI`).
   - Default `Super SAMEBOY` / `Super SAMEBOY 2` border (`256×224`), SameBoy-ported 200-frame intro animation & 7-note FM chord jingle, and 2-stage border fade transitions on custom game-uploaded borders.
   - Built-in **SGB Color Palette** cycler (8 classic BGR555 presets) and **Border Mode** toggle (`256×224` full border / `160×144` cropped), persisted in `SharedPreferences`.
-  - Sleek matte-black bezel framing the `256×224` display.
+- **Cross-console save compatibility:** All GB-family consoles (`DMG`, `GBP`, `GBC`, `SGB`, `SGB2`, and `GBA SP` GB/GBC compat mode) share unified `gb_<sha256>.sav` battery saves (with automatic legacy per-console save migration), so progress carries seamlessly between consoles. Native `.gba` cartridges use `gba_<sha256>.sav`.
 - **Automatic GBA SP backward compatibility:** Inserting a `.gb` or `.gbc` ROM on GBA SP automatically switches into embedded GB/GBC mode (no manual toggle); press `L` or `R` to toggle `10:9` pillarbox vs `3:2` wide aspect.
 - **Experimental GBA Video support:** Handles 32 MiB and 64 MiB Matrix Memory bank-switched movie cartridges, streams large ROMs directly to native Rust via file path to avoid JVM heap spikes, and skips battery save creation for video paks.
-- **Authentic console typography:** Bundles OFL fonts inspired by the original Game Boy console & packaging ([Fonts In Use #60930](https://fontsinuse.com/uses/60930/game-boy-logo-console-and-packaging)): `Lato Black Italic` (Gill-Sans-style tight italic wordmarks), `Lato Bold` (`Nintendo`, `COLOR`, UI labels), and `Jost` (Futura-style geometric sans for bezel technical text).
+- **Authentic console logos & typography:** Transparent RGBA console logos (`logo_dmg.png`, `logo_mgb.png`, `logo_gbc.png`, `logo_gba_sp.png`) paired with OFL fonts inspired by the original Game Boy console & packaging ([Fonts In Use #60930](https://fontsinuse.com/uses/60930/game-boy-logo-console-and-packaging)): `Lato Black Italic`, `Lato Bold`, and `Jost`.
 - **Manual BIOS Manager:** Import, verify (size, header, ARM vectors, SHA-256 fingerprint), replace, or remove console BIOS files privately on-device.
-- **Load Last ROM:** Reopen your most recently played cartridge from the menu sheet without duplicating large files in app storage.
 - **Immersive UI & Audio:** Edge-to-edge fullscreen with hidden system bars, dark-glass bottom-sheet menu, optional LCD color correction and pixel grid overlay, 2× fast forward, persistent battery saves, and 48 kHz stereo audio.
 - **Debug-only FPS counter:** Live FPS pill shown in **Debug** builds only (`BuildConfig.DEBUG`) and completely excluded from **Release** builds.
 
@@ -64,6 +64,7 @@ EveryBoy/
         ├── AndroidManifest.xml
         ├── java/com/everyboy/app/
         └── res/
+            ├── drawable-nodpi/ # Transparent RGBA console logos (DMG, GBP, GBC, GBA)
             └── font/           # OFL fonts: lato_black_italic.ttf, lato_bold.ttf, jost.ttf
 ```
 

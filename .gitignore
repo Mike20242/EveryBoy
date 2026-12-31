@@ -5,15 +5,27 @@
 # Generated Android native libraries (rebuilt via cargo-ndk)
 android/app/src/main/jniLibs/**/*.so
 
+# C++ / CMake native build artifacts
+**/.cxx/
+**/.externalNativeBuild/
+**/CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+build.ninja
+.ninja_deps
+.ninja_log
+*.o
+*.obj
+*.a
+
 # Android / Gradle build outputs & caches
 android/.gradle/
 android/.kotlin/
 android/build/
 android/app/build/
 android/captures/
-android/.cxx/
-android/.externalNativeBuild/
 android/local.properties
+dist/
 *.apk
 *.aab
 *.ap_

@@ -51,7 +51,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            loadRomFromUri(uri, persist = true)
+            loadRomFromUri(uri)
         }
     }
 
@@ -259,47 +259,10 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         }
     }
 
-    private fun loadLastRom() {
-        val uriStr = prefs.getString("last_rom_uri", null) ?: return
-        val savedConsoleId = prefs.getInt("last_rom_console", activeConsole.id)
-        val savedConsole = ConsoleType.fromId(savedConsoleId)
-        if (savedConsole != activeConsole) {
-            switchConsole(savedConsole)
-        }
-        val uri = try {
-            Uri.parse(uriStr)
-        } catch (_: Exception) {
-            clearLastRomPref()
-            Toast.makeText(this, "Last ROM link is invalid.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        loadRomFromUri(uri, persist = false)
-    }
-
-    private fun clearLastRomPref() {
-        prefs.edit()
-            .remove("last_rom_uri")
-            .remove("last_rom_name")
-            .remove("last_rom_console")
-            .apply()
-    }
-
-    private fun loadRomFromUri(uri: Uri, persist: Boolean = true) {
+    private fun loadRomFromUri(uri: Uri) {
         val tempFile = File(cacheDir, "active_rom.tmp")
         try {
-            if (persist) {
-                try {
-                    contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                } catch (_: Exception) {
-                    // Some document providers do not grant persistable permissions.
-                }
-            }
-            val fileName = queryDisplayName(uri)
-                ?: prefs.getString("last_rom_name", null)
-                ?: "game.rom"
+            val fileName = queryDisplayName(uri) ?: "game.rom"
             val ext = fileName.substringAfterLast('.', "").lowercase()
             // Stream ROM directly to a private temp file so large 64 MiB GBA Video ROMs
             // never duplicate inside the JVM heap.
@@ -371,25 +334,9 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                 return
             }
 
-            val loadedOk = bootRomFile(targetConsole, tempFile, fileName)
-            if (loadedOk) {
-                prefs.edit()
-                    .putString("last_rom_uri", uri.toString())
-                    .putString("last_rom_name", fileName)
-                    .putInt("last_rom_console", targetConsole.id)
-                    .apply()
-            }
+            bootRomFile(targetConsole, tempFile, fileName)
         } catch (e: Exception) {
-            if (!persist) {
-                clearLastRomPref()
-                Toast.makeText(
-                    this,
-                    "Last ROM could not be reopened — please select it again.",
-                    Toast.LENGTH_LONG
-                ).show()
-            } else {
-                Toast.makeText(this, e.message ?: "Failed to load ROM", Toast.LENGTH_LONG).show()
-            }
+            Toast.makeText(this, e.message ?: "Failed to load ROM", Toast.LENGTH_LONG).show()
         } finally {
             if (tempFile.exists()) tempFile.delete()
         }
@@ -420,13 +367,17 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         everyBoyView.gbaVideoBadge = isVideo
         everyBoyView.biosAvailable = if (compat) true else BiosManager.hasConsoleBios(this, console)
 
-        val savePrefix = if (compat) "gb" else console.shortName.lowercase()
+        // Cross-compatibility save key: all GB/GBC/GBP/SGB/SGB2/GBA-compat consoles share
+        // `gb_<sha256>.sav`; native GBA cartridges use `gba_<sha256>.sav`.
+        val isGbFamily = (console != ConsoleType.GBA) || compat
+        val savePrefix = if (isGbFamily) "gb" else "gba"
+        val romHash = sha256ShortFile(romFile)
         currentRomKey = if (EveryBoyNative.hasBattery()) {
-            "${savePrefix}_${sha256ShortFile(romFile)}"
+            "${savePrefix}_${romHash}"
         } else {
             null
         }
-        loadBatteryRamIfExists()
+        loadBatteryRamIfExists(romHash, isGbFamily)
 
         everyBoyView.romTitle = result.ifBlank { fallbackName }
         everyBoyView.sgbHasCustomBorder = false
@@ -470,12 +421,25 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         }
     }
 
-    private fun loadBatteryRamIfExists() {
+    private fun loadBatteryRamIfExists(romHash: String? = null, isGbFamily: Boolean = false) {
         if (!EveryBoyNative.hasBattery()) return
         val file = saveFileForCurrentRom() ?: return
-        if (file.exists()) {
+        var sourceFile: File? = if (file.exists()) file else null
+        // Migrate/share legacy per-console GB save files transparently on cross-console load.
+        if (sourceFile == null && isGbFamily && romHash != null) {
+            val dir = File(filesDir, "saves")
+            val legacyPrefixes = listOf("dmg", "gbp", "mgb", "gbc", "sgb", "sgb2")
+            sourceFile = legacyPrefixes
+                .map { File(dir, "${it}_${romHash}.sav") }
+                .filter { it.exists() }
+                .maxByOrNull { it.lastModified() }
+        }
+        if (sourceFile != null) {
             try {
-                EveryBoyNative.loadRam(file.readBytes())
+                EveryBoyNative.loadRam(sourceFile.readBytes())
+                if (sourceFile != file) {
+                    file.writeBytes(sourceFile.readBytes())
+                }
             } catch (_: Exception) {
             }
         }
@@ -548,28 +512,6 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             }
         ) {
             pickRomLauncher.launch(arrayOf("*/*"))
-        }
-
-        val lastRomUri = prefs.getString("last_rom_uri", null)
-        if (lastRomUri != null) {
-            val lastRomName = prefs.getString("last_rom_name", "Previous ROM") ?: "Previous ROM"
-            val lastConsole = ConsoleType.fromId(prefs.getInt("last_rom_console", activeConsole.id))
-            actions += ModernMenuSheet.MenuAction(
-                icon = "⏮",
-                title = "Load Last ROM",
-                subtitle = "$lastRomName • ${lastConsole.shortName}",
-                badge = lastConsole.shortName,
-                badgeAccent = when (lastConsole) {
-                    ConsoleType.DMG -> Color.parseColor("#6E870B")
-                    ConsoleType.MGB -> Color.parseColor("#757B80")
-                    ConsoleType.GBC -> Color.parseColor("#7C4DB3")
-                    ConsoleType.SGB -> Color.parseColor("#6B5AA8")
-                    ConsoleType.SGB2 -> Color.parseColor("#3B78C4")
-                    ConsoleType.GBA -> Color.parseColor("#C22938")
-                }
-            ) {
-                loadLastRom()
-            }
         }
 
         if (activeConsole.isSgb) {

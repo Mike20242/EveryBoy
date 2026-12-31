@@ -177,6 +177,9 @@ class EveryBoyView @JvmOverloads constructor(
     private val menuBtnCenter = PointF()
     private var menuBtnRadius = 0f
 
+    private val tvGrooveRect = RectF()
+    private val speakerRect = RectF()
+
     private val dpadCenter = PointF()
     private var dpadRadius = 0f
     private var dpadArmHalf = 0f
@@ -538,37 +541,39 @@ class EveryBoyView @JvmOverloads constructor(
         val sh = shellRect.height()
         val isSgb2 = consoleType == ConsoleType.SGB2
 
+        // Matte Pocketvision-style portable TV casing
         shellGradient = if (isSgb2) {
             LinearGradient(
                 shellRect.left, shellRect.top, shellRect.right, shellRect.bottom,
                 intArrayOf(
-                    Color.parseColor("#4F84C4"),
-                    Color.parseColor("#3D6CA8"),
-                    Color.parseColor("#2B4F80"),
-                    Color.parseColor("#1D365C")
+                    Color.parseColor("#2E3E54"),
+                    Color.parseColor("#1E2A3B"),
+                    Color.parseColor("#151D2B"),
+                    Color.parseColor("#0E141E")
                 ),
-                floatArrayOf(0f, 0.3f, 0.72f, 1f),
+                floatArrayOf(0f, 0.28f, 0.72f, 1f),
                 Shader.TileMode.CLAMP
             )
         } else {
             LinearGradient(
                 shellRect.left, shellRect.top, shellRect.right, shellRect.bottom,
                 intArrayOf(
-                    Color.parseColor("#D5D2CB"),
-                    Color.parseColor("#C2BFB8"),
-                    Color.parseColor("#ABA8A2"),
-                    Color.parseColor("#93908A")
+                    Color.parseColor("#32343A"),
+                    Color.parseColor("#222428"),
+                    Color.parseColor("#17181C"),
+                    Color.parseColor("#101114")
                 ),
-                floatArrayOf(0f, 0.3f, 0.72f, 1f),
+                floatArrayOf(0f, 0.28f, 0.72f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
 
-        val bezelMarginX = sw * 0.045f
-        val bezelTop = shellRect.top + sh * 0.048f
+        // Glossy jet-black upper TV display bezel (RGB ovals + title above, VHF/UHF scale + brand below)
+        val bezelMarginX = sw * 0.055f
+        val bezelTop = shellRect.top + sh * 0.042f
         val bezelW = sw - bezelMarginX * 2f
-        val maxLcdW = bezelW * 0.90f
-        val maxLcdH = sh * 0.42f
+        val maxLcdW = bezelW * 0.86f
+        val maxLcdH = sh * 0.37f
         val aspect = if (sgbCropBorder) (160f / 144f) else (256f / 224f)
         val sW: Float
         val sH: Float
@@ -579,19 +584,19 @@ class EveryBoyView @JvmOverloads constructor(
             sW = maxLcdW
             sH = sW / aspect
         }
-        val padX = sw * 0.028f
-        val padY = sh * 0.016f
+        val padTop = sh * 0.064f
+        val padBot = sh * 0.095f
         bezelRect.set(
             shellRect.left + bezelMarginX,
             bezelTop,
             shellRect.right - bezelMarginX,
-            bezelTop + padY * 2f + sH
+            bezelTop + padTop + sH + padBot
         )
         screenRect.set(
             bezelRect.centerX() - sW / 2f,
-            bezelRect.top + padY,
+            bezelRect.top + padTop,
             bezelRect.centerX() + sW / 2f,
-            bezelRect.top + padY + sH
+            bezelRect.top + padTop + sH
         )
         screenOuterRect.set(
             screenRect.left - sw * 0.008f,
@@ -603,41 +608,61 @@ class EveryBoyView @JvmOverloads constructor(
         bezelGradient = LinearGradient(
             bezelRect.left, bezelRect.top, bezelRect.right, bezelRect.bottom,
             intArrayOf(
-                Color.parseColor("#1D1E22"),
-                Color.parseColor("#111215")
+                Color.parseColor("#1D1F24"),
+                Color.parseColor("#0E0F12"),
+                Color.parseColor("#090A0C")
             ),
-            null,
+            floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
 
+        // Recessed horizontal CH CALL / TUNING groove directly under the TV bezel
         val controlsTop = bezelRect.bottom
         val controlsH = (shellRect.bottom - controlsTop).coerceAtLeast(180f)
-
-        val pillW = sw * 0.24f
-        val pillH = (controlsH * 0.072f).coerceIn(26f, 40f)
-        menuPillRect.set(
-            shellRect.centerX() - pillW / 2f,
-            controlsTop + controlsH * 0.06f,
-            shellRect.centerX() + pillW / 2f,
-            controlsTop + controlsH * 0.06f + pillH
+        val grooveTop = controlsTop + controlsH * 0.115f
+        val grooveH = (controlsH * 0.105f).coerceIn(30f, 46f)
+        tvGrooveRect.set(
+            bezelRect.left + sw * 0.01f,
+            grooveTop,
+            bezelRect.right - sw * 0.01f,
+            grooveTop + grooveH
         )
 
-        dpadRadius = min(sw * 0.16f, controlsH * 0.21f)
+        // Left glossy round dome button inside groove = MENU (CH CALL)
+        menuBtnRadius = grooveH * 0.44f
+        menuBtnCenter.set(tvGrooveRect.left + grooveH * 0.56f, tvGrooveRect.centerY())
+        menuPillRect.set(
+            menuBtnCenter.x - menuBtnRadius * 1.1f,
+            menuBtnCenter.y - menuBtnRadius * 1.1f,
+            menuBtnCenter.x + menuBtnRadius * 1.1f,
+            menuBtnCenter.y + menuBtnRadius * 1.1f
+        )
+
+        // Dual-segment TUNING rocker bar inside groove = SELECT (◁) | START (▷)
+        val rockerLeft = menuBtnCenter.x + menuBtnRadius + sw * 0.025f
+        val rockerRight = tvGrooveRect.right - sw * 0.025f
+        val rockerMid = (rockerLeft + rockerRight) / 2f
+        val rockerPadY = grooveH * 0.24f
+        selectRect.set(rockerLeft, tvGrooveRect.top + rockerPadY, rockerMid - 3f, tvGrooveRect.bottom - rockerPadY)
+        startRect.set(rockerMid + 3f, tvGrooveRect.top + rockerPadY, rockerRight, tvGrooveRect.bottom - rockerPadY)
+
+        // Ergonomic matte-black D-Pad & B/A buttons below the groove bar
+        val playTop = tvGrooveRect.bottom + controlsH * 0.04f
+        val playCenterY = playTop + (shellRect.bottom - playTop) * 0.34f
+        dpadRadius = min(sw * 0.148f, controlsH * 0.185f)
         dpadArmHalf = dpadRadius * 0.34f
-        dpadCenter.set(shellRect.left + sw * 0.245f, controlsTop + controlsH * 0.44f)
+        dpadCenter.set(shellRect.left + sw * 0.24f, playCenterY)
 
-        abRadius = min(sw * 0.095f, controlsH * 0.13f)
+        abRadius = min(sw * 0.088f, controlsH * 0.115f)
         val abMidX = shellRect.left + sw * 0.76f
-        val abMidY = controlsTop + controlsH * 0.43f
-        btnBCenter.set(abMidX - abRadius * 1.25f, abMidY + abRadius * 0.55f)
-        btnACenter.set(abMidX + abRadius * 1.25f, abMidY - abRadius * 0.55f)
+        btnBCenter.set(abMidX - abRadius * 1.25f, playCenterY + abRadius * 0.48f)
+        btnACenter.set(abMidX + abRadius * 1.25f, playCenterY - abRadius * 0.48f)
 
-        val ssW = sw * 0.145f
-        val ssH = (controlsH * 0.048f).coerceIn(18f, 30f)
-        val ssY = controlsTop + controlsH * 0.78f
-        val ssGap = sw * 0.08f
-        selectRect.set(shellRect.centerX() - ssGap / 2f - ssW, ssY - ssH / 2f, shellRect.centerX() - ssGap / 2f, ssY + ssH / 2f)
-        startRect.set(shellRect.centerX() + ssGap / 2f, ssY - ssH / 2f, shellRect.centerX() + ssGap / 2f + ssW, ssY + ssH / 2f)
+        // Iconic Pocketvision rectangular perforated speaker grille at bottom center
+        val spkW = sw * 0.44f
+        val spkH = (controlsH * 0.22f).coerceIn(52f, 92f)
+        val spkBot = shellRect.bottom - controlsH * 0.06f
+        speakerRect.set(shellRect.centerX() - spkW / 2f, spkBot - spkH, shellRect.centerX() + spkW / 2f, spkBot)
     }
 
     private fun computeGbcLayout() {
@@ -792,49 +817,33 @@ class EveryBoyView @JvmOverloads constructor(
         val sw = shellRect.width()
         val sh = shellRect.height()
 
-        // Flame Red clamshell proportions inspired by gba-reference.png
-        val hingeH = (sh * 0.064f).coerceIn(30f, 54f)
-        val upperH = sh * 0.445f
-        upperLidRect.set(shellRect.left, shellRect.top, shellRect.right, shellRect.top + upperH)
-        hingeRect.set(
-            shellRect.left - 2f,
-            upperLidRect.bottom - 2f,
-            shellRect.right + 2f,
-            upperLidRect.bottom + hingeH
-        )
-        lowerDeckRect.set(
-            shellRect.left,
-            hingeRect.bottom - 2f,
-            shellRect.right,
-            shellRect.bottom
-        )
-
+        // Boxy Pixel "Unhinged" anodized blue CNC aluminum unibody slab (no hinge, no rubber bumpers)
         shellGradient = LinearGradient(
             shellRect.left, shellRect.top, shellRect.right, shellRect.bottom,
             intArrayOf(
-                Color.parseColor("#D63644"),
-                Color.parseColor("#BE2332"),
-                Color.parseColor("#AA1B2A"),
-                Color.parseColor("#971523")
+                Color.parseColor("#3E95EC"),
+                Color.parseColor("#2475CF"),
+                Color.parseColor("#185CB2"),
+                Color.parseColor("#104486")
             ),
-            floatArrayOf(0f, 0.35f, 0.72f, 1f),
+            floatArrayOf(0f, 0.30f, 0.70f, 1f),
             Shader.TileMode.CLAMP
         )
 
-        // Black glossy screen bezel inside upper lid (leaving room for 5 corner rubber bumpers)
-        val bPadX = sw * 0.088f
-        val bPadTop = upperH * 0.115f
-        val bPadBot = upperH * 0.105f
+        // Full-width glossy black glass lens bezel tucked neatly at top of unibody slab
+        val bPadX = sw * 0.048f
+        val bPadTop = sh * 0.030f
+        val bezelH = sh * 0.435f
         bezelRect.set(
-            upperLidRect.left + bPadX,
-            upperLidRect.top + bPadTop,
-            upperLidRect.right - bPadX,
-            upperLidRect.bottom - bPadBot
+            shellRect.left + bPadX,
+            shellRect.top + bPadTop,
+            shellRect.right - bPadX,
+            shellRect.top + bPadTop + bezelH
         )
 
-        // Authentic 3:2 (240x160) GBA LCD
-        val maxLcdW = bezelRect.width() * 0.90f
-        val maxLcdH = bezelRect.height() * 0.78f
+        // Authentic 3:2 (240x160) GBA LCD inside glossy black lens
+        val maxLcdW = bezelRect.width() * 0.94f
+        val maxLcdH = bezelRect.height() * 0.80f
         val sW: Float
         val sH: Float
         if (maxLcdW / maxLcdH > (240f / 160f)) {
@@ -844,66 +853,66 @@ class EveryBoyView @JvmOverloads constructor(
             sW = maxLcdW
             sH = sW * (160f / 240f)
         }
-        val lcdTop = bezelRect.top + (bezelRect.height() * 0.84f - sH) / 2f
+        val lcdTop = bezelRect.top + (bezelRect.height() * 0.82f - sH) / 2f + bezelRect.height() * 0.02f
         screenRect.set(bezelRect.centerX() - sW / 2f, lcdTop, bezelRect.centerX() + sW / 2f, lcdTop + sH)
         screenOuterRect.set(screenRect.left - 3f, screenRect.top - 3f, screenRect.right + 3f, screenRect.bottom + 3f)
 
-        // Lower deck controls
-        val dh = lowerDeckRect.height()
-        val dt = lowerDeckRect.top
+        // Control deck directly below the glass lens
+        val dt = bezelRect.bottom
+        val dh = (shellRect.bottom - dt).coerceAtLeast(220f)
 
-        // L & R shoulder buttons tucked neatly at top corners of lower deck
-        val lrW = sw * 0.22f
-        val lrH = (dh * 0.088f).coerceIn(28f, 44f)
+        // Sleek anodized blue L & R shoulder triggers tucked at upper corners below lens
+        val lrW = sw * 0.21f
+        val lrH = (dh * 0.072f).coerceIn(24f, 38f)
         btnLRect.set(
-            lowerDeckRect.left + sw * 0.045f,
-            dt + dh * 0.035f,
-            lowerDeckRect.left + sw * 0.045f + lrW,
-            dt + dh * 0.035f + lrH
+            shellRect.left + sw * 0.052f,
+            dt + dh * 0.045f,
+            shellRect.left + sw * 0.052f + lrW,
+            dt + dh * 0.045f + lrH
         )
         btnRRect.set(
-            lowerDeckRect.right - sw * 0.045f - lrW,
-            dt + dh * 0.035f,
-            lowerDeckRect.right - sw * 0.045f,
-            dt + dh * 0.035f + lrH
+            shellRect.right - sw * 0.052f - lrW,
+            dt + dh * 0.045f,
+            shellRect.right - sw * 0.052f,
+            dt + dh * 0.045f + lrH
         )
 
-        // Signature centered SP brightness/menu button
-        menuBtnRadius = min(sw * 0.044f, dh * 0.056f)
-        menuBtnCenter.set(lowerDeckRect.centerX(), dt + dh * 0.11f)
+        // Signature centered machined circular recess + dome MENU/Brightness button
+        menuBtnRadius = min(sw * 0.042f, dh * 0.052f)
+        menuBtnCenter.set(shellRect.centerX(), dt + dh * 0.11f)
         menuPillRect.set(
-            menuBtnCenter.x - menuBtnRadius * 1.4f,
-            menuBtnCenter.y - menuBtnRadius * 1.4f,
-            menuBtnCenter.x + menuBtnRadius * 1.4f,
-            menuBtnCenter.y + menuBtnRadius * 1.4f
+            menuBtnCenter.x - menuBtnRadius * 1.45f,
+            menuBtnCenter.y - menuBtnRadius * 1.45f,
+            menuBtnCenter.x + menuBtnRadius * 1.45f,
+            menuBtnCenter.y + menuBtnRadius * 1.45f
         )
 
-        // Power LED on right side edge
-        powerLedCenter.set(lowerDeckRect.right - sw * 0.03f, dt + dh * 0.15f)
-        powerLedRadius = (sw * 0.014f).coerceAtLeast(4f)
+        // Two machined right-edge side LED slits (top = green power, bottom = status/video)
+        powerLedCenter.set(shellRect.right - sw * 0.028f, dt + dh * 0.08f)
+        powerLedRadius = (sw * 0.013f).coerceAtLeast(4f)
 
-        // D-pad in recessed circular dish
-        dpadRadius = min(sw * 0.158f, dh * 0.195f)
+        // Circular machined dish + anodized blue CNC D-pad
+        dpadRadius = min(sw * 0.156f, dh * 0.19f)
         dpadArmHalf = dpadRadius * 0.34f
-        dpadCenter.set(lowerDeckRect.left + sw * 0.255f, dt + dh * 0.37f)
+        dpadCenter.set(shellRect.left + sw * 0.255f, dt + dh * 0.38f)
 
-        // Angled B & A buttons inside stadium well
-        abRadius = min(sw * 0.088f, dh * 0.11f)
-        val abMidX = lowerDeckRect.left + sw * 0.745f
-        val abMidY = dt + dh * 0.37f
-        btnBCenter.set(abMidX - abRadius * 1.28f, abMidY + abRadius * 0.45f)
-        btnACenter.set(abMidX + abRadius * 1.28f, abMidY - abRadius * 0.45f)
+        // Slanted stadium machined recess + anodized blue CNC B & A buttons
+        abRadius = min(sw * 0.086f, dh * 0.105f)
+        val abMidX = shellRect.left + sw * 0.745f
+        val abMidY = dt + dh * 0.38f
+        btnBCenter.set(abMidX - abRadius * 1.32f, abMidY + abRadius * 0.44f)
+        btnACenter.set(abMidX + abRadius * 1.32f, abMidY - abRadius * 0.44f)
 
-        // 4x4 speaker dot grid center
-        speakerCenter.set(lowerDeckRect.centerX(), dt + dh * 0.625f)
-        speakerRadius = min(sw * 0.11f, dh * 0.13f)
+        // Signature 4x4 square perforated speaker matrix
+        speakerCenter.set(shellRect.centerX(), dt + dh * 0.645f)
+        speakerRadius = min(sw * 0.105f, dh * 0.12f)
 
-        // Two circular SELECT / START buttons near bottom center
-        ssCircleRadius = min(sw * 0.048f, dh * 0.062f)
-        val ssY = lowerDeckRect.bottom - dh * 0.135f
-        val ssGap = sw * 0.19f
-        selectCenter.set(lowerDeckRect.centerX() - ssGap / 2f, ssY)
-        startCenter.set(lowerDeckRect.centerX() + ssGap / 2f, ssY)
+        // Two circular machined wells + small raised SELECT / START buttons near bottom center
+        ssCircleRadius = min(sw * 0.036f, dh * 0.046f)
+        val ssY = shellRect.bottom - dh * 0.11f
+        val ssGap = sw * 0.185f
+        selectCenter.set(shellRect.centerX() - ssGap / 2f, ssY)
+        startCenter.set(shellRect.centerX() + ssGap / 2f, ssY)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -913,9 +922,9 @@ class EveryBoyView @JvmOverloads constructor(
             ConsoleType.DMG -> Color.parseColor("#8D8B84")
             ConsoleType.MGB -> Color.parseColor("#7D7F82")
             ConsoleType.GBC -> Color.parseColor("#3E2D55")
-            ConsoleType.SGB -> Color.parseColor("#2B263B")
-            ConsoleType.SGB2 -> Color.parseColor("#182B47")
-            ConsoleType.GBA -> Color.parseColor("#54101A")
+            ConsoleType.SGB -> Color.parseColor("#44474D")
+            ConsoleType.SGB2 -> Color.parseColor("#2A394D")
+            ConsoleType.GBA -> Color.parseColor("#0D2545")
         }
         canvas.drawColor(backdrop)
 
@@ -990,7 +999,7 @@ class EveryBoyView @JvmOverloads constructor(
                     ConsoleType.GBC -> Color.parseColor("#8F6EC2")
                     ConsoleType.SGB -> Color.parseColor("#7F6CC4")
                     ConsoleType.SGB2 -> Color.parseColor("#4A90E2")
-                    ConsoleType.GBA -> Color.parseColor("#D63644")
+                    ConsoleType.GBA -> Color.parseColor("#2475CF")
                 }
                 canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fillPaint)
             }
@@ -1344,73 +1353,211 @@ class EveryBoyView @JvmOverloads constructor(
         }
     }
 
-    // ==================== 1C. SUPER GAME BOY / SGB2 (EXPERIMENTAL) ====================
+    // ==================== 1C. SUPER GAME BOY / SGB2 (POCKETVISION TV SHELL) ====================
 
     private fun drawSgbConsole(canvas: Canvas) {
         val sw = shellRect.width()
         val isSgb2 = consoleType == ConsoleType.SGB2
-        val corner = sw * 0.055f
+        val corner = sw * 0.078f
 
-        // SNES-inspired body shell
+        // Molded matte portable-television casing
         fillPaint.alpha = 255
         fillPaint.shader = shellGradient
         canvas.drawRoundRect(shellRect, corner, corner, fillPaint)
         fillPaint.shader = null
-        strokePaint.color = Color.argb(if (isSgb2) 110 else 135, 255, 255, 255)
+        // Subtle top/side specular plastic rim
+        strokePaint.color = Color.argb(if (isSgb2) 85 else 72, 220, 228, 240)
         strokePaint.strokeWidth = 2f
         canvas.drawRoundRect(shellRect, corner, corner, strokePaint)
 
-        // Clean matte-black screen bezel framing the 256x224 SGB/SGB2 viewport (no extra text or LED)
-        val bezelCorner = sw * 0.032f
+        // Glossy jet-black upper TV display bezel
+        val bezelCorner = sw * 0.046f
         fillPaint.alpha = 255
         fillPaint.shader = bezelGradient
         canvas.drawRoundRect(bezelRect, bezelCorner, bezelCorner, fillPaint)
         fillPaint.shader = null
-        strokePaint.color = Color.argb(90, 255, 255, 255)
-        strokePaint.strokeWidth = 1.6f
+        strokePaint.color = Color.argb(65, 255, 255, 255)
+        strokePaint.strokeWidth = 1.4f
         canvas.drawRoundRect(bezelRect, bezelCorner, bezelCorner, strokePaint)
 
+        // Signature top-left tilted RGB trio (Pocketvision CRT/LCD motif)
+        val rgbCy = bezelRect.top + (screenOuterRect.top - bezelRect.top) * 0.50f
+        val rgbBaseX = bezelRect.left + bezelRect.width() * 0.11f
+        val rgbW = (bezelRect.width() * 0.042f).coerceAtLeast(10f)
+        val rgbH = rgbW * 0.48f
+        val rgbColors = intArrayOf(
+            Color.parseColor("#D9363E"),
+            Color.parseColor("#3CB35A"),
+            Color.parseColor("#3B7BE0")
+        )
+        for (i in 0..2) {
+            canvas.save()
+            canvas.translate(rgbBaseX + i * rgbW * 1.18f, rgbCy)
+            canvas.rotate(-28f)
+            fillPaint.color = rgbColors[i]
+            tempRect.set(-rgbW / 2f, -rgbH / 2f, rgbW / 2f, rgbH / 2f)
+            canvas.drawOval(tempRect, fillPaint)
+            canvas.restore()
+        }
+
+        // Top bezel model name in crisp geometric sans
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.typeface = gbFuturaFont
+        textPaint.letterSpacing = 0.08f
+        textPaint.color = Color.parseColor(if (isSgb2) "#B8D0EE" else "#C2C6CC")
+        textPaint.textSize = (bezelRect.width() * 0.042f).coerceAtLeast(11f)
+        canvas.drawText(
+            if (isSgb2) "POCKETVISION 25S" else "POCKETVISION 25",
+            rgbBaseX + rgbW * 3.85f,
+            rgbCy + textPaint.textSize * 0.36f,
+            textPaint
+        )
+        textPaint.letterSpacing = 0f
+
+        // 256x224 SGB / SGB2 display
         drawLcdCommon(
             canvas,
-            if (isSgb2) "#1A2C4E" else "#262333",
-            if (isSgb2) "#244374" else "#3B3552",
+            if (isSgb2) "#1A2C4E" else "#23252B",
+            if (isSgb2) "#244374" else "#31343D",
             "#EAE6F8"
         )
 
-        drawSimpleMenuPill(
-            canvas,
-            Color.parseColor(if (isSgb2) "#1E3860" else "#4C446B"),
-            Color.WHITE,
-            pressedMenu
-        )
+        // Vintage VHF / UHF channel tuning scale below screen
+        val footerTop = screenOuterRect.bottom
+        val footerH = (bezelRect.bottom - footerTop).coerceAtLeast(30f)
+        val scaleSize = (bezelRect.width() * 0.025f).coerceAtLeast(7.5f)
+        textPaint.typeface = gbFuturaFont
+        textPaint.color = Color.parseColor("#A5ABB3")
+        textPaint.textSize = scaleSize
+        textPaint.letterSpacing = 0.04f
+        val scaleLeft = screenOuterRect.left
+        val scaleRight = screenOuterRect.right
+        val vhfY = footerTop + footerH * 0.25f
+        val uhfY = footerTop + footerH * 0.45f
+        textPaint.textAlign = Paint.Align.LEFT
+        canvas.drawText("VHF ──", scaleLeft, vhfY, textPaint)
+        canvas.drawText("UHF ──", scaleLeft, uhfY, textPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText("2  4   5   6       7   11 13", bezelRect.centerX(), vhfY, textPaint)
+        canvas.drawText("14   30  40 50 60   69", bezelRect.centerX(), uhfY, textPaint)
+        textPaint.textAlign = Paint.Align.RIGHT
+        canvas.drawText("── CH", scaleRight, vhfY, textPaint)
+        canvas.drawText("── CH", scaleRight, uhfY, textPaint)
+        textPaint.letterSpacing = 0f
 
-        // D-pad & SNES-accented B / A buttons
+        // Bold crisp brand wordmark centered on lower glass bezel
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = gbUiBoldFont
+        textPaint.letterSpacing = 0.14f
+        textPaint.color = Color.parseColor(if (isSgb2) "#D2E4F8" else "#CFD3D8")
+        textPaint.textSize = (bezelRect.width() * 0.052f).coerceAtLeast(12f)
+        canvas.drawText("EVERYBOY", bezelRect.centerX(), footerTop + footerH * 0.80f, textPaint)
+        textPaint.letterSpacing = 0f
+
+        // Embossed CH CALL / ◁ TUNING ▷ labels above recessed horizontal groove
+        val lblY = tvGrooveRect.top - (tvGrooveRect.height() * 0.26f).coerceAtLeast(6f)
+        textPaint.typeface = gbFuturaFont
+        textPaint.color = Color.parseColor(if (isSgb2) "#9EB2CC" else "#9DA0A6")
+        textPaint.textSize = (sw * 0.025f).coerceAtLeast(8.5f)
+        textPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText("CH CALL", menuBtnCenter.x, lblY, textPaint)
+        val rockerMidX = (selectRect.left + startRect.right) / 2f
+        canvas.drawText("◁    TUNING    ▷", rockerMidX, lblY, textPaint)
+
+        // Recessed horizontal groove channel bar
+        val gR = tvGrooveRect.height() / 2f
+        fillPaint.color = Color.argb(200, 5, 6, 8)
+        canvas.drawRoundRect(tvGrooveRect, gR, gR, fillPaint)
+        strokePaint.color = Color.argb(55, 255, 255, 255)
+        strokePaint.strokeWidth = 1.2f
+        canvas.drawRoundRect(tvGrooveRect, gR, gR, strokePaint)
+
+        // Left glossy dome button = MENU (CH CALL)
+        val menuPressOff = if (pressedMenu) 1.8f else 0f
+        fillPaint.shader = RadialGradient(
+            menuBtnCenter.x - menuBtnRadius * 0.3f,
+            menuBtnCenter.y - menuBtnRadius * 0.3f + menuPressOff,
+            menuBtnRadius * 1.4f,
+            intArrayOf(
+                Color.parseColor(if (pressedMenu) "#3A3E46" else "#565A62"),
+                Color.parseColor("#14161A"),
+                Color.parseColor("#08090B")
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y + menuPressOff, menuBtnRadius, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.argb(if (pressedMenu) 140 else 65, 255, 255, 255)
+        strokePaint.strokeWidth = 1.2f
+        canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y + menuPressOff, menuBtnRadius, strokePaint)
+
+        // Dual-segment TUNING rocker bar = SELECT (left) & START (right)
+        drawTvRockerHalf(canvas, selectRect, "SELECT", (currentMask and 0x40) != 0)
+        drawTvRockerHalf(canvas, startRect, "START", (currentMask and 0x80) != 0)
+
+        // Ergonomic matte-black D-Pad & B/A buttons
         drawDpad(
             canvas,
-            Color.argb(95, 20, 20, 28),
-            if (isSgb2) "#2B323D" else "#423F4A",
-            if (isSgb2) "#171C24" else "#26232E",
-            if (isSgb2) "#5B9CE6" else "#7F6CC4"
+            Color.argb(120, 8, 9, 12),
+            if (isSgb2) "#2B384C" else "#2F3238",
+            "#101216",
+            if (isSgb2) "#6FA9EE" else "#8D96A4"
         )
-        val bTop = if (isSgb2) "#5BA3EA" else "#9685D6"
-        val bBot = if (isSgb2) "#2B69AB" else "#6452A6"
-        val aTop = if (isSgb2) "#4987CC" else "#7C68BD"
-        val aBot = if (isSgb2) "#23538A" else "#4F3F87"
-        drawColoredRoundButton(canvas, btnBCenter.x, btnBCenter.y, abRadius, bTop, bBot, (currentMask and 0x20) != 0)
-        drawColoredRoundButton(canvas, btnACenter.x, btnACenter.y, abRadius, aTop, aBot, (currentMask and 0x10) != 0)
+        drawColoredRoundButton(canvas, btnBCenter.x, btnBCenter.y, abRadius, if (isSgb2) "#35465E" else "#363940", "#101216", (currentMask and 0x20) != 0)
+        drawColoredRoundButton(canvas, btnACenter.x, btnACenter.y, abRadius, if (isSgb2) "#35465E" else "#363940", "#101216", (currentMask and 0x10) != 0)
 
-        val lblColor = if (isSgb2) "#D2E6FF" else "#3A3648"
-        textPaint.color = Color.parseColor(lblColor)
+        textPaint.color = Color.parseColor(if (isSgb2) "#B0C6E0" else "#A2A6AE")
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textPaint.typeface = gbUiBoldFont
         textPaint.textSize = (abRadius * 0.56f).coerceAtLeast(11f)
-        canvas.drawText("B", btnBCenter.x, btnBCenter.y + abRadius * 1.62f, textPaint)
-        canvas.drawText("A", btnACenter.x, btnACenter.y + abRadius * 1.62f, textPaint)
+        canvas.drawText("B", btnBCenter.x, btnBCenter.y + abRadius * 1.56f, textPaint)
+        canvas.drawText("A", btnACenter.x, btnACenter.y + abRadius * 1.56f, textPaint)
 
-        val ssHexTop = if (isSgb2) "#1D2C44" else "#4A4656"
-        val ssHexBot = if (isSgb2) "#0E1726" else "#2D2A36"
-        drawFlatPillControl(canvas, selectRect, "SELECT", (currentMask and 0x40) != 0, ssHexTop, ssHexBot, lblColor)
-        drawFlatPillControl(canvas, startRect, "START", (currentMask and 0x80) != 0, ssHexTop, ssHexBot, lblColor)
+        // Rectangular perforated speaker dot matrix matching Pocketvision photo
+        drawTvSpeakerGrille(canvas)
+    }
+
+    private fun drawTvRockerHalf(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
+        val r = rect.height() / 2f
+        val dy = if (pressed) 1.5f else 0f
+        fillPaint.alpha = 255
+        fillPaint.shader = LinearGradient(
+            0f, rect.top, 0f, rect.bottom,
+            intArrayOf(
+                Color.parseColor(if (pressed) "#23262C" else "#3D414A"),
+                Color.parseColor(if (pressed) "#101215" else "#16181C")
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(rect.left, rect.top + dy, rect.right, rect.bottom + dy, r, r, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.argb(if (pressed) 125 else 55, 255, 255, 255)
+        strokePaint.strokeWidth = 1f
+        canvas.drawRoundRect(rect.left, rect.top + dy, rect.right, rect.bottom + dy, r, r, strokePaint)
+
+        textPaint.color = Color.parseColor(if (pressed) "#FFFFFF" else "#9DA3AD")
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = gbFuturaFont
+        textPaint.textSize = (rect.height() * 0.52f).coerceAtLeast(7.5f)
+        canvas.drawText(label, rect.centerX(), rect.centerY() + dy + textPaint.textSize * 0.34f, textPaint)
+    }
+
+    private fun drawTvSpeakerGrille(canvas: Canvas) {
+        val cols = 15
+        val rows = 7
+        val dx = speakerRect.width() / (cols - 1).coerceAtLeast(1)
+        val dy = speakerRect.height() / (rows - 1).coerceAtLeast(1)
+        val dotR = (min(dx, dy) * 0.32f).coerceAtLeast(2f)
+        fillPaint.color = Color.parseColor("#08090B")
+        for (r in 0 until rows) {
+            val y = speakerRect.top + r * dy
+            for (c in 0 until cols) {
+                val x = speakerRect.left + c * dx
+                canvas.drawCircle(x, y, dotR, fillPaint)
+            }
+        }
     }
 
     private fun drawFlatPillControl(
@@ -1638,208 +1785,182 @@ class EveryBoyView @JvmOverloads constructor(
         canvas.drawBitmap(bmp, null, tempRect, logoPaint)
     }
 
-    // ==================== 3. GAME BOY ADVANCE SP (FLAME RED) ====================
+    // ==================== 3. GAME BOY ADVANCE SP ("UNHINGED" ANODIZED BLUE) ====================
 
     private fun drawGbaConsole(canvas: Canvas) {
         val sw = shellRect.width()
-        val rLid = sw * 0.048f
+        val rShell = sw * 0.042f
 
-        // Upper lid
+        // Single-piece machined anodized blue CNC aluminum unibody slab
         fillPaint.alpha = 255
+        fillPaint.shader = shellGradient
+        canvas.drawRoundRect(shellRect, rShell, rShell, fillPaint)
+        fillPaint.shader = null
+
+        // Subtle brushed metallic horizontal highlight band
         fillPaint.shader = LinearGradient(
-            upperLidRect.left, upperLidRect.top, upperLidRect.right, upperLidRect.bottom,
+            shellRect.left, shellRect.top, shellRect.right, shellRect.top,
             intArrayOf(
-                Color.parseColor("#D93B49"),
-                Color.parseColor("#C22534"),
-                Color.parseColor("#AD1C2A")
+                Color.argb(60, 175, 220, 255),
+                Color.argb(0, 255, 255, 255),
+                Color.argb(30, 180, 225, 255),
+                Color.argb(0, 255, 255, 255),
+                Color.argb(55, 10, 40, 88)
+            ),
+            floatArrayOf(0f, 0.08f, 0.5f, 0.92f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(shellRect, rShell, rShell, fillPaint)
+        fillPaint.shader = null
+
+        // Outer CNC chamfer rim
+        strokePaint.color = Color.argb(120, 140, 200, 255)
+        strokePaint.strokeWidth = 2.4f
+        canvas.drawRoundRect(shellRect, rShell, rShell, strokePaint)
+
+        // Full-width glossy jet-black glass lens bezel
+        val rBezel = sw * 0.018f
+        fillPaint.shader = LinearGradient(
+            bezelRect.left, bezelRect.top, bezelRect.right, bezelRect.bottom,
+            intArrayOf(
+                Color.parseColor("#181A1F"),
+                Color.parseColor("#0D0E12"),
+                Color.parseColor("#08090B")
             ),
             null, Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(upperLidRect, rLid, rLid, fillPaint)
+        canvas.drawRoundRect(bezelRect, rBezel, rBezel, fillPaint)
         fillPaint.shader = null
-        strokePaint.color = Color.argb(115, 255, 195, 200)
+        strokePaint.color = Color.argb(115, 10, 38, 82)
         strokePaint.strokeWidth = 2f
-        canvas.drawRoundRect(upperLidRect, rLid, rLid, strokePaint)
-
-        // 5 iconic matte-black rubber bumpers around SP upper lid
-        val bumpR = (sw * 0.022f).coerceAtLeast(7f)
-        val bOff = sw * 0.055f
-        val bumpers = listOf(
-            PointF(upperLidRect.left + bOff, upperLidRect.top + bOff),
-            PointF(upperLidRect.centerX(), upperLidRect.top + bOff * 0.85f),
-            PointF(upperLidRect.right - bOff, upperLidRect.top + bOff),
-            PointF(upperLidRect.left + bOff, upperLidRect.bottom - bOff * 0.95f),
-            PointF(upperLidRect.right - bOff, upperLidRect.bottom - bOff * 0.95f)
-        )
-        for (p in bumpers) {
-            fillPaint.color = Color.parseColor("#18191D")
-            canvas.drawCircle(p.x, p.y, bumpR, fillPaint)
-            fillPaint.color = Color.argb(70, 255, 255, 255)
-            canvas.drawCircle(p.x - bumpR * 0.28f, p.y - bumpR * 0.28f, bumpR * 0.26f, fillPaint)
-        }
-
-        // Glossy dark bezel on upper lid
-        fillPaint.color = Color.parseColor("#121316")
-        canvas.drawRoundRect(bezelRect, sw * 0.024f, sw * 0.024f, fillPaint)
-        strokePaint.color = Color.argb(70, 255, 255, 255)
-        strokePaint.strokeWidth = 1.6f
-        canvas.drawRoundRect(bezelRect, sw * 0.024f, sw * 0.024f, strokePaint)
+        canvas.drawRoundRect(bezelRect, rBezel, rBezel, strokePaint)
 
         // 240x160 3:2 LCD screen
-        drawLcdCommon(canvas, "#3D4648", "#4B5557", "#D8E2E0")
+        drawLcdCommon(canvas, "#2A3648", "#35445A", "#D8E6F5")
 
-        // Authentic transparent GAME BOY ADVANCE SP logo beneath LCD
+        // Authentic transparent GAME BOY ADVANCE logo beneath LCD (sized to match GBA SP bezel)
         val gbaBmp = logoGbaSpBitmap
         if (gbaBmp != null) {
             val footerH = (bezelRect.bottom - screenOuterRect.bottom).coerceAtLeast(14f)
-            val maxW = bezelRect.width() * 0.84f
-            val maxH = footerH * 0.46f
-            drawBitmapFitCentered(canvas, gbaBmp, bezelRect.centerX(), screenOuterRect.bottom + footerH * 0.52f, maxW, maxH)
+            val maxW = bezelRect.width() * 0.56f
+            val maxH = footerH * 0.30f
+            drawBitmapFitCentered(canvas, gbaBmp, bezelRect.centerX(), screenOuterRect.bottom + footerH * 0.50f, maxW, maxH)
         }
 
-        // Lower deck
-        fillPaint.alpha = 255
-        fillPaint.shader = LinearGradient(
-            lowerDeckRect.left, lowerDeckRect.top, lowerDeckRect.right, lowerDeckRect.bottom,
-            intArrayOf(
-                Color.parseColor("#C42635"),
-                Color.parseColor("#B51F2E"),
-                Color.parseColor("#9C1522")
-            ),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(lowerDeckRect, rLid, rLid, fillPaint)
-        fillPaint.shader = null
-        strokePaint.color = Color.argb(105, 255, 195, 200)
-        strokePaint.strokeWidth = 2f
-        canvas.drawRoundRect(lowerDeckRect, rLid, rLid, strokePaint)
+        // Right-edge side power & charge LED slits (authentic SP hardware placement)
+        val slitW = sw * 0.028f
+        val slitH = (sw * 0.019f).coerceAtLeast(6f)
+        fillPaint.color = if (biosAvailable) Color.parseColor("#4CE664") else Color.parseColor("#1E2C22")
+        canvas.drawRect(shellRect.right - slitW, powerLedCenter.y - slitH / 2f, shellRect.right - 2f, powerLedCenter.y + slitH / 2f, fillPaint)
+        fillPaint.color = if (gbaVideoBadge) Color.parseColor("#F5A623") else Color.parseColor("#102238")
+        canvas.drawRect(shellRect.right - slitW, powerLedCenter.y + slitH * 1.35f, shellRect.right - 2f, powerLedCenter.y + slitH * 2.35f, fillPaint)
 
-        // Cylindrical metallic red center hinge
-        fillPaint.alpha = 255
-        fillPaint.shader = LinearGradient(
-            0f, hingeRect.top, 0f, hingeRect.bottom,
-            intArrayOf(
-                Color.parseColor("#540B12"),
-                Color.parseColor("#D84250"),
-                Color.parseColor("#EE7480"),
-                Color.parseColor("#B41F2D"),
-                Color.parseColor("#4E0910")
-            ),
-            floatArrayOf(0f, 0.25f, 0.44f, 0.78f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(hingeRect, hingeRect.height() * 0.35f, hingeRect.height() * 0.35f, fillPaint)
-        fillPaint.shader = null
-        strokePaint.color = Color.argb(130, 62, 10, 16)
-        strokePaint.strokeWidth = 2.5f
-        canvas.drawLine(hingeRect.left + sw * 0.44f, hingeRect.top, hingeRect.left + sw * 0.44f, hingeRect.bottom, strokePaint)
-        canvas.drawLine(hingeRect.right - sw * 0.16f, hingeRect.top, hingeRect.right - sw * 0.16f, hingeRect.bottom, strokePaint)
-
-        // Right-edge side power & charge LEDs
-        fillPaint.color = if (biosAvailable) Color.parseColor("#4CE664") else Color.parseColor("#2B352D")
-        canvas.drawRect(
-            lowerDeckRect.right - sw * 0.025f,
-            powerLedCenter.y - 6f,
-            lowerDeckRect.right,
-            powerLedCenter.y + 6f,
-            fillPaint
-        )
-        fillPaint.color = if (gbaVideoBadge) Color.parseColor("#F5A623") else Color.parseColor("#4A1219")
-        canvas.drawRect(
-            lowerDeckRect.right - sw * 0.025f,
-            powerLedCenter.y + 18f,
-            lowerDeckRect.right,
-            powerLedCenter.y + 30f,
-            fillPaint
-        )
-
-        // L & R shoulder buttons (integrated cleanly for responsive GBA gameplay)
+        // Sleek anodized blue L & R shoulder buttons
         drawShoulderButton(canvas, btnLRect, "L", (currentMask and (1 shl 9)) != 0)
         drawShoulderButton(canvas, btnRRect, "R", (currentMask and (1 shl 8)) != 0)
 
-        // Centered SP Brightness / Menu circular button
-        fillPaint.color = if (pressedMenu) Color.parseColor("#353840") else Color.parseColor("#18191D")
-        canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y, menuBtnRadius, fillPaint)
-        strokePaint.color = Color.argb(95, 255, 195, 200)
+        // Signature centered machined circular recess + dome anodized blue MENU button
+        val dishR = menuBtnRadius * 1.55f
+        fillPaint.shader = RadialGradient(
+            menuBtnCenter.x, menuBtnCenter.y - dishR * 0.2f, dishR * 1.1f,
+            intArrayOf(Color.parseColor("#0D3670"), Color.parseColor("#2A7ED8")),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y, dishR, fillPaint)
+        fillPaint.shader = null
+        drawColoredRoundButton(canvas, menuBtnCenter.x, menuBtnCenter.y, menuBtnRadius, "#3A8EE6", "#1654A4", pressedMenu)
+
+        // Machined circular dish + anodized blue CNC D-pad
+        val dpadDishR = dpadRadius * 1.30f
+        fillPaint.shader = RadialGradient(
+            dpadCenter.x, dpadCenter.y - dpadDishR * 0.18f, dpadDishR * 1.08f,
+            intArrayOf(Color.parseColor("#0E3A78"), Color.parseColor("#2574CC"), Color.parseColor("#388BE0")),
+            floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(dpadCenter.x, dpadCenter.y, dpadDishR, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.argb(95, 130, 196, 255)
         strokePaint.strokeWidth = 1.6f
-        canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y, menuBtnRadius * 1.2f, strokePaint)
-        textPaint.color = Color.argb(215, 255, 232, 235)
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textPaint.textSize = (menuBtnRadius * 0.56f).coerceAtLeast(8f)
-        canvas.drawText("MENU", menuBtnCenter.x, menuBtnCenter.y + menuBtnRadius * 2.1f, textPaint)
+        canvas.drawCircle(dpadCenter.x, dpadCenter.y, dpadDishR, strokePaint)
+        drawDpad(canvas, Color.argb(40, 6, 24, 56), "#3C94EC", "#1658AB", "#9ED2FF")
 
-        // Recessed circular D-pad dish + matte black cross
-        fillPaint.color = Color.argb(55, 70, 8, 16)
-        canvas.drawCircle(dpadCenter.x, dpadCenter.y, dpadRadius * 1.25f, fillPaint)
-        strokePaint.color = Color.argb(85, 255, 175, 185)
-        strokePaint.strokeWidth = 2f
-        canvas.drawCircle(dpadCenter.x, dpadCenter.y, dpadRadius * 1.25f, strokePaint)
-        drawDpad(canvas, Color.argb(35, 35, 4, 8), "#22242A", "#121317", "#F28B95")
-
-        // Recessed stadium well for B & A
+        // Slanted stadium machined recess + anodized blue CNC B & A buttons
         canvas.save()
         val abCx = (btnBCenter.x + btnACenter.x) / 2f
         val abCy = (btnBCenter.y + btnACenter.y) / 2f
         val angleDeg = Math.toDegrees(atan2((btnACenter.y - btnBCenter.y).toDouble(), (btnACenter.x - btnBCenter.x).toDouble())).toFloat()
         canvas.rotate(angleDeg, abCx, abCy)
-        val wellW = hypot(btnACenter.x - btnBCenter.x, btnACenter.y - btnBCenter.y) + abRadius * 2.6f
-        val wellH = abRadius * 2.55f
+        val wellW = hypot(btnACenter.x - btnBCenter.x, btnACenter.y - btnBCenter.y) + abRadius * 2.8f
+        val wellH = abRadius * 2.75f
         tempRect.set(abCx - wellW / 2f, abCy - wellH / 2f, abCx + wellW / 2f, abCy + wellH / 2f)
-        fillPaint.color = Color.argb(55, 70, 8, 16)
+        fillPaint.shader = LinearGradient(
+            0f, tempRect.top, 0f, tempRect.bottom,
+            intArrayOf(Color.parseColor("#0D3874"), Color.parseColor("#2E82D8")),
+            null, Shader.TileMode.CLAMP
+        )
         canvas.drawRoundRect(tempRect, wellH / 2f, wellH / 2f, fillPaint)
-        strokePaint.color = Color.argb(80, 255, 175, 185)
-        strokePaint.strokeWidth = 1.8f
+        fillPaint.shader = null
+        strokePaint.color = Color.argb(90, 130, 196, 255)
+        strokePaint.strokeWidth = 1.6f
         canvas.drawRoundRect(tempRect, wellH / 2f, wellH / 2f, strokePaint)
         canvas.restore()
 
         val bPressed = (currentMask and (1 shl 1)) != 0
         val aPressed = (currentMask and (1 shl 0)) != 0
-        drawColoredRoundButton(canvas, btnBCenter.x, btnBCenter.y, abRadius, "#2B2D34", "#121317", bPressed)
-        drawColoredRoundButton(canvas, btnACenter.x, btnACenter.y, abRadius, "#2B2D34", "#121317", aPressed)
-        textPaint.color = Color.parseColor("#8A8F9A")
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textPaint.textSize = abRadius * 0.85f
-        canvas.drawText("B", btnBCenter.x, btnBCenter.y + textPaint.textSize * 0.34f, textPaint)
-        canvas.drawText("A", btnACenter.x, btnACenter.y + textPaint.textSize * 0.34f, textPaint)
+        drawColoredRoundButton(canvas, btnBCenter.x, btnBCenter.y, abRadius, "#3C94EC", "#1554A4", bPressed)
+        drawColoredRoundButton(canvas, btnACenter.x, btnACenter.y, abRadius, "#3C94EC", "#1554A4", aPressed)
 
-        // Signature 4x4 speaker dot matrix
+        // Signature 4x4 square perforated speaker dot matrix
         val gap = speakerRadius * 0.44f
-        val dotR = (speakerRadius * 0.082f).coerceAtLeast(3f)
+        val dotR = (speakerRadius * 0.088f).coerceAtLeast(3f)
         for (r in 0..3) {
             for (c in 0..3) {
                 val x = speakerCenter.x + (c - 1.5f) * gap
                 val y = speakerCenter.y + (r - 1.5f) * gap
-                fillPaint.color = Color.parseColor("#2A080D")
+                fillPaint.color = Color.parseColor("#091B36")
                 canvas.drawCircle(x, y, dotR, fillPaint)
             }
         }
 
-        // Circular SELECT & START buttons with labels above
+        // Two circular machined wells + small raised SELECT & START buttons with engraved labels
         val selPressed = (currentMask and (1 shl 2)) != 0
         val startPressed = (currentMask and (1 shl 3)) != 0
-        drawColoredRoundButton(canvas, selectCenter.x, selectCenter.y, ssCircleRadius, "#2A2C32", "#121316", selPressed)
-        drawColoredRoundButton(canvas, startCenter.x, startCenter.y, ssCircleRadius, "#2A2C32", "#121316", startPressed)
-        textPaint.color = Color.argb(215, 255, 212, 218)
+        val ssDishR = ssCircleRadius * 1.95f
+        for (center in listOf(selectCenter, startCenter)) {
+            fillPaint.shader = RadialGradient(
+                center.x, center.y - ssDishR * 0.2f, ssDishR * 1.05f,
+                intArrayOf(Color.parseColor("#0D3670"), Color.parseColor("#2A7FD8")),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(center.x, center.y, ssDishR, fillPaint)
+            fillPaint.shader = null
+            strokePaint.color = Color.argb(80, 130, 196, 255)
+            strokePaint.strokeWidth = 1.2f
+            canvas.drawCircle(center.x, center.y, ssDishR, strokePaint)
+        }
+        drawColoredRoundButton(canvas, selectCenter.x, selectCenter.y, ssCircleRadius, "#3A8EE6", "#1654A4", selPressed)
+        drawColoredRoundButton(canvas, startCenter.x, startCenter.y, ssCircleRadius, "#3A8EE6", "#1654A4", startPressed)
+        textPaint.color = Color.parseColor("#0E2D5A")
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textPaint.textSize = (ssCircleRadius * 0.48f).coerceAtLeast(9f)
-        canvas.drawText("SELECT", selectCenter.x, selectCenter.y - ssCircleRadius * 1.42f, textPaint)
-        canvas.drawText("START", startCenter.x, startCenter.y - ssCircleRadius * 1.42f, textPaint)
+        textPaint.typeface = gbUiBoldFont
+        textPaint.letterSpacing = 0.06f
+        textPaint.textSize = (ssCircleRadius * 0.72f).coerceAtLeast(10f)
+        canvas.drawText("SELECT", selectCenter.x, selectCenter.y - ssDishR * 1.26f, textPaint)
+        canvas.drawText("START", startCenter.x, startCenter.y - ssDishR * 1.26f, textPaint)
+        textPaint.letterSpacing = 0f
     }
 
     private fun drawShoulderButton(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
-        val r = rect.height() * 0.42f
-        fillPaint.color = if (pressed) Color.parseColor("#474A54") else Color.parseColor("#23252C")
+        val r = rect.height() * 0.44f
+        fillPaint.color = if (pressed) Color.parseColor("#4DA0F2") else Color.parseColor("#1856A4")
         canvas.drawRoundRect(rect, r, r, fillPaint)
-        strokePaint.color = if (pressed) Color.parseColor("#FFB4BC") else Color.argb(120, 255, 195, 200)
-        strokePaint.strokeWidth = 1.6f
+        strokePaint.color = if (pressed) Color.parseColor("#BBE0FF") else Color.argb(120, 140, 200, 255)
+        strokePaint.strokeWidth = 1.4f
         canvas.drawRoundRect(rect, r, r, strokePaint)
-        textPaint.color = if (pressed) Color.WHITE else Color.parseColor("#CFD4DC")
+        textPaint.color = if (pressed) Color.WHITE else Color.parseColor("#C6E2FF")
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textPaint.textSize = rect.height() * 0.48f
+        textPaint.typeface = gbUiBoldFont
+        textPaint.textSize = rect.height() * 0.46f
         canvas.drawText(label, rect.centerX(), rect.centerY() + textPaint.textSize * 0.35f, textPaint)
     }
 
