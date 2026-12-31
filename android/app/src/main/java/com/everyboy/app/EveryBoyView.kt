@@ -2,6 +2,7 @@ package com.everyboy.app
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -211,6 +212,17 @@ class EveryBoyView @JvmOverloads constructor(
     private val gbFuturaFont: Typeface =
         ResourcesCompat.getFont(context, R.font.jost)
             ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+
+    // Authentic transparent RGBA console logos (SGB/SGB2 use their SameBoy border artwork)
+    private val logoDmgBitmap: Bitmap? =
+        BitmapFactory.decodeResource(resources, R.drawable.logo_dmg)
+    private val logoMgbBitmap: Bitmap? =
+        BitmapFactory.decodeResource(resources, R.drawable.logo_mgb)
+    private val logoGbcBitmap: Bitmap? =
+        BitmapFactory.decodeResource(resources, R.drawable.logo_gbc)
+    private val logoGbaSpBitmap: Bitmap? =
+        BitmapFactory.decodeResource(resources, R.drawable.logo_gba_sp)
+    private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     // Paints
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -1117,8 +1129,8 @@ class EveryBoyView @JvmOverloads constructor(
         // LCD Screen
         drawLcdCommon(canvas, "#6F7F1E", "#8A9C28", "#26360D")
 
-        // Navy-blue "Nintendo GAME BOY™" wordmark matching original DMG photo & Gill Sans styling
-        val logoY = bezelRect.bottom + (dpadCenter.y - dpadRadius - bezelRect.bottom) * 0.36f
+        // Navy-blue "Nintendo" + authentic transparent GAME BOY logo + "TM"
+        val logoY = bezelRect.bottom + (dpadCenter.y - dpadRadius - bezelRect.bottom) * 0.38f
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.color = Color.parseColor("#1D2E76")
         textPaint.typeface = gbUiBoldFont
@@ -1126,15 +1138,29 @@ class EveryBoyView @JvmOverloads constructor(
         textPaint.textSize = (sw * 0.044f).coerceAtLeast(13f)
         canvas.drawText("Nintendo ", bezelRect.left, logoY, textPaint)
         val ninW = textPaint.measureText("Nintendo ")
-        textPaint.typeface = gbWordmarkFont
-        textPaint.letterSpacing = -0.03f
-        textPaint.textSize = (sw * 0.062f).coerceAtLeast(17f)
-        canvas.drawText("GAME BOY", bezelRect.left + ninW, logoY, textPaint)
-        val gbW = textPaint.measureText("GAME BOY")
+        val dmgBmp = logoDmgBitmap
+        val tmX: Float
+        if (dmgBmp != null) {
+            val targetH = (sw * 0.052f).coerceAtLeast(16f)
+            val targetW = targetH * dmgBmp.width.toFloat() / dmgBmp.height.toFloat()
+            val maxW = (menuPillRect.left - bezelRect.left - ninW - sw * 0.06f).coerceAtLeast(targetW * 0.5f)
+            val drawW = targetW.coerceAtMost(maxW)
+            val drawH = drawW * dmgBmp.height.toFloat() / dmgBmp.width.toFloat()
+            val left = bezelRect.left + ninW
+            tempRect.set(left, logoY - drawH + drawH * 0.04f, left + drawW, logoY + drawH * 0.04f)
+            canvas.drawBitmap(dmgBmp, null, tempRect, logoPaint)
+            tmX = tempRect.right + 2f
+        } else {
+            textPaint.typeface = gbWordmarkFont
+            textPaint.letterSpacing = -0.03f
+            textPaint.textSize = (sw * 0.062f).coerceAtLeast(17f)
+            canvas.drawText("GAME BOY", bezelRect.left + ninW, logoY, textPaint)
+            tmX = bezelRect.left + ninW + textPaint.measureText("GAME BOY") + 2f
+        }
         textPaint.typeface = gbUiBoldFont
         textPaint.letterSpacing = 0f
         textPaint.textSize = (sw * 0.019f).coerceAtLeast(7f)
-        canvas.drawText("TM", bezelRect.left + ninW + gbW + 2f, logoY, textPaint)
+        canvas.drawText("TM", tmX, logoY, textPaint)
 
         // Menu pill (subtle grey embossed)
         drawSimpleMenuPill(canvas, Color.parseColor("#B6B4AC"), Color.parseColor("#1D2E76"), pressedMenu)
@@ -1247,35 +1273,14 @@ class EveryBoyView @JvmOverloads constructor(
         // Screen aperture (crisp Pocket olive-silver monochrome LCD)
         drawLcdCommon(canvas, "#C4CFA1", "#8B956D", "#1F1F1F")
 
-        // Bottom-left bezel branding: "GAME BOY" + black rounded badge "pocket"
-        val brandY = screenOuterRect.bottom + (bezelRect.bottom - screenOuterRect.bottom) * 0.60f
-        textPaint.textAlign = Paint.Align.LEFT
-        textPaint.color = Color.parseColor("#2A2B2E")
-        textPaint.typeface = gbWordmarkFont
-        textPaint.letterSpacing = -0.03f
-        textPaint.textSize = (bezelRect.width() * 0.068f).coerceAtLeast(13f)
-        val gbText = "GAME BOY"
-        canvas.drawText(gbText, screenOuterRect.left, brandY, textPaint)
-        val gbW = textPaint.measureText(gbText)
-
-        textPaint.textSize = (bezelRect.width() * 0.043f).coerceAtLeast(9.5f)
-        textPaint.letterSpacing = 0.01f
-        val pkText = "pocket"
-        val pkW = textPaint.measureText(pkText)
-        val pkPadX = sw * 0.014f
-        val pkH = textPaint.textSize * 1.18f
-        tempRect.set(
-            screenOuterRect.left + gbW + sw * 0.016f,
-            brandY - pkH * 0.80f,
-            screenOuterRect.left + gbW + sw * 0.016f + pkW + pkPadX * 2f,
-            brandY + pkH * 0.20f
-        )
-        fillPaint.color = Color.parseColor("#232427")
-        canvas.drawRoundRect(tempRect, pkH * 0.18f, pkH * 0.18f, fillPaint)
-        textPaint.color = Color.parseColor("#E6E6E2")
-        textPaint.typeface = gbWordmarkFont
-        canvas.drawText(pkText, tempRect.left + pkPadX, brandY - textPaint.textSize * 0.05f, textPaint)
-        textPaint.letterSpacing = 0f
+        // Bottom-left bezel branding: authentic transparent GAME BOY pocket logo
+        val mgbBmp = logoMgbBitmap
+        if (mgbBmp != null) {
+            val footerH = (bezelRect.bottom - screenOuterRect.bottom).coerceAtLeast(16f)
+            val maxW = screenOuterRect.width() * 0.96f
+            val maxH = footerH * 0.44f
+            drawBitmapFitLeft(canvas, mgbBmp, screenOuterRect.left, screenOuterRect.bottom + footerH * 0.48f, maxW, maxH)
+        }
 
         // Centered embossed "Nintendo" oval pill beneath bezel
         val ninY = bezelRect.bottom + (menuPillRect.centerY() - bezelRect.bottom).coerceAtLeast(sh * 0.042f)
@@ -1602,48 +1607,35 @@ class EveryBoyView @JvmOverloads constructor(
     }
 
     private fun drawGbcWordmark(canvas: Canvas) {
-        val logoY = screenOuterRect.bottom + (bezelRect.bottom - screenOuterRect.bottom) * 0.64f
-        val baseSize = (bezelRect.width() * 0.064f).coerceAtLeast(17f)
-        val gbText = "GAME BOY"
-        textPaint.typeface = gbWordmarkFont
-        textPaint.letterSpacing = -0.03f
-        textPaint.textSize = baseSize * 0.86f
-        textPaint.textAlign = Paint.Align.LEFT
-        val gbGap = baseSize * 0.28f
-        val gbW = textPaint.measureText(gbText) + gbGap
-        val glyphs = listOf(
-            Triple("C", "#C93275", -8f),
-            Triple("O", "#7C4DB3", 6f),
-            Triple("L", "#7BB635", -6f),
-            Triple("O", "#E5C322", 8f),
-            Triple("R", "#2997D8", -4f)
-        )
-        var cw = 0f
-        textPaint.typeface = gbUiBoldFont
-        textPaint.letterSpacing = 0f
-        textPaint.textSize = baseSize
-        for ((ch, _, _) in glyphs) cw += textPaint.measureText(ch) * 0.94f
-        var cx = bezelRect.centerX() - (gbW + cw) / 2f
-        textPaint.typeface = gbWordmarkFont
-        textPaint.letterSpacing = -0.03f
-        textPaint.textSize = baseSize * 0.86f
-        textPaint.color = Color.parseColor("#A0A7B2")
-        canvas.drawText(gbText, cx, logoY, textPaint)
-        textPaint.letterSpacing = 0f
-        cx += gbW
-        textPaint.typeface = gbUiBoldFont
-        textPaint.textSize = baseSize
-        for ((ch, hex, ang) in glyphs) {
-            val gw = textPaint.measureText(ch)
-            canvas.save()
-            canvas.translate(cx + gw * 0.48f, logoY)
-            canvas.rotate(ang)
-            textPaint.color = Color.parseColor(hex)
-            textPaint.textAlign = Paint.Align.CENTER
-            canvas.drawText(ch, 0f, 0f, textPaint)
-            canvas.restore()
-            cx += gw * 0.94f
+        val gbcBmp = logoGbcBitmap ?: return
+        val footerH = (bezelRect.bottom - screenOuterRect.bottom).coerceAtLeast(16f)
+        val maxW = bezelRect.width() * 0.84f
+        val maxH = footerH * 0.54f
+        drawBitmapFitCentered(canvas, gbcBmp, bezelRect.centerX(), screenOuterRect.bottom + footerH * 0.52f, maxW, maxH)
+    }
+
+    private fun drawBitmapFitCentered(canvas: Canvas, bmp: Bitmap, cx: Float, cy: Float, maxW: Float, maxH: Float) {
+        val aspect = bmp.width.toFloat() / bmp.height.toFloat()
+        var w = maxW
+        var h = w / aspect
+        if (h > maxH) {
+            h = maxH
+            w = h * aspect
         }
+        tempRect.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+        canvas.drawBitmap(bmp, null, tempRect, logoPaint)
+    }
+
+    private fun drawBitmapFitLeft(canvas: Canvas, bmp: Bitmap, left: Float, cy: Float, maxW: Float, maxH: Float) {
+        val aspect = bmp.width.toFloat() / bmp.height.toFloat()
+        var w = maxW
+        var h = w / aspect
+        if (h > maxH) {
+            h = maxH
+            w = h * aspect
+        }
+        tempRect.set(left, cy - h / 2f, left + w, cy + h / 2f)
+        canvas.drawBitmap(bmp, null, tempRect, logoPaint)
     }
 
     // ==================== 3. GAME BOY ADVANCE SP (FLAME RED) ====================
@@ -1696,15 +1688,14 @@ class EveryBoyView @JvmOverloads constructor(
         // 240x160 3:2 LCD screen
         drawLcdCommon(canvas, "#3D4648", "#4B5557", "#D8E2E0")
 
-        // "GAME BOY ADVANCE SP" wordmark beneath LCD (Gill-Sans-style bold italic)
-        val logoY = screenOuterRect.bottom + (bezelRect.bottom - screenOuterRect.bottom) * 0.65f
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.color = Color.parseColor("#C6CCD6")
-        textPaint.typeface = gbWordmarkFont
-        textPaint.textSize = (bezelRect.width() * 0.044f).coerceAtLeast(11f)
-        textPaint.letterSpacing = 0.01f
-        canvas.drawText("GAME BOY ADVANCE SP", bezelRect.centerX(), logoY, textPaint)
-        textPaint.letterSpacing = 0f
+        // Authentic transparent GAME BOY ADVANCE SP logo beneath LCD
+        val gbaBmp = logoGbaSpBitmap
+        if (gbaBmp != null) {
+            val footerH = (bezelRect.bottom - screenOuterRect.bottom).coerceAtLeast(14f)
+            val maxW = bezelRect.width() * 0.84f
+            val maxH = footerH * 0.46f
+            drawBitmapFitCentered(canvas, gbaBmp, bezelRect.centerX(), screenOuterRect.bottom + footerH * 0.52f, maxW, maxH)
+        }
 
         // Lower deck
         fillPaint.alpha = 255
