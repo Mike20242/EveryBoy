@@ -1,0 +1,14 @@
+[package]
+name = "everyboy-android"
+version = "1.0.0"
+edition = "2021"
+description = "Unified JNI bridge exposing pure Rust GB/GBC and GBA cores to EveryBoy Android"
+
+[lib]
+name = "everyboy_android"
+crate-type = ["cdylib"]
+
+[dependencies]
+gbc-core = { path = "../gbc-core" }
+gba-core = { path = "../gba-core" }
+jni = "0.21.1"

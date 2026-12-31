@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Drop shadow silhouette -->
+    <path
+        android:fillColor="#44000000"
+        android:pathData="M34,25 L76,25 C79,25 81,27 81,30 L81,76 C81,84 74,90 66,90 L36,90 C32,90 30,87 30,84 L30,30 C30,27 32,25 34,25 Z" />
+    <!-- Main EveryBoy handheld body (light pearl casing for pop across tricolor bg) -->
+    <path
+        android:fillColor="#F0EEF5"
+        android:strokeColor="#2A2633"
+        android:strokeWidth="1.5"
+        android:pathData="M33,22 L75,22 C78,22 80,24 80,27 L80,74 C80,82 73,88 65,88 L35,88 C31,88 29,85 29,82 L29,27 C29,24 31,22 33,22 Z" />
+    <!-- Screen Bezel -->
+    <path
+        android:fillColor="#1B1D24"
+        android:pathData="M34,27 L75,27 L75,54 C62,57 47,57 34,54 Z" />
+    <!-- Vibrant Multi-era LCD split stripe -->
+    <path
+        android:fillColor="#9BBC0F"
+        android:pathData="M41,31 L50,31 L50,50 L41,50 Z" />
+    <path
+        android:fillColor="#7B52B5"
+        android:pathData="M50,31 L59,31 L59,50 L50,50 Z" />
+    <path
+        android:fillColor="#D4303F"
+        android:pathData="M59,31 L68,31 L68,50 L59,50 Z" />
+    <!-- Soft LCD highlight glint -->
+    <path
+        android:fillColor="#44FFFFFF"
+        android:pathData="M41,31 L68,31 L41,44 Z" />
+    <!-- Power LED -->
+    <path
+        android:fillColor="#FF3830"
+        android:pathData="M37.5,39.5 m-1.6,0 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0" />
+    <!-- D-Pad -->
+    <path
+        android:fillColor="#23252F"
+        android:pathData="M39.5,61 L44.5,61 L44.5,65.5 L49,65.5 L49,70.5 L44.5,70.5 L44.5,75 L39.5,75 L39.5,70.5 L35,70.5 L35,65.5 L39.5,65.5 Z" />
+    <!-- B Button (DMG Berry) -->
+    <path
+        android:fillColor="#A61E64"
+        android:pathData="M59.5,71.5 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <!-- A Button (GBA Crimson) -->
+    <path
+        android:fillColor="#C82D3B"
+        android:pathData="M69,65.5 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <!-- Select / Start -->
+    <path
+        android:fillColor="#4C4F5C"
+        android:pathData="M46,81 L52,78.5 L53,80.8 L47,83.3 Z M55,81 L61,78.5 L62,80.8 L56,83.3 Z" />
+</vector>

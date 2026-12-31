@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EveryBoy</string>
+    <string name="bios_title">EveryBoy BIOS Setup</string>
+    <string name="bios_subtitle">Import your legally dumped console BIOS files below. Nothing is bundled inside the APK — every file stays privately on your phone.</string>
+    <string name="bios_note">Tip: Import at least one console BIOS (dmg_rom.bin, cgb_boot.bin, or gba_bios.bin) to start playing. GBA also includes experimental GBA Video (32/64 MiB) support.</string>
+</resources>

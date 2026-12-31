@@ -1,0 +1,41 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Generated Android native libraries (rebuilt via cargo-ndk)
+android/app/src/main/jniLibs/**/*.so
+
+# Android / Gradle build outputs & caches
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/captures/
+android/.cxx/
+android/.externalNativeBuild/
+android/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Signing keys
+*.jks
+*.keystore
+keystore.properties
+
+# Proprietary BIOS images, ROMs, and saves (never commit)
+BIOS/
+*.bin
+*.gb
+*.gbc
+*.gba
+*.sav
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
