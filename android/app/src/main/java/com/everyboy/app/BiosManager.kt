@@ -24,12 +24,36 @@ object BiosManager {
             description = "Original Game Boy boot ROM (scrolling Nintendo logo & chime).",
             requiredSize = 256
         ),
+        MGB(
+            fileName = "mgb_boot.bin",
+            displayTitle = "Game Boy Pocket (MGB)",
+            sizeSpec = "256 bytes",
+            description = "Game Boy Pocket boot ROM (A=0xFF, crisp monochrome olive-silver LCD).",
+            requiredSize = 256,
+            optional = true
+        ),
         GBC(
             fileName = "cgb_boot.bin",
             displayTitle = "Game Boy Color (GBC)",
             sizeSpec = "2,304 bytes (2.25 KB)",
             description = "Game Boy Color boot ROM (color logo, palettes, DMG-compat mode).",
             requiredSize = 2304
+        ),
+        SGB(
+            fileName = "sgb_boot.bin",
+            displayTitle = "Super Game Boy (SGB · Exp)",
+            sizeSpec = "256 bytes",
+            description = "Experimental Super Game Boy boot ROM (A=0x01, JOYP packets, 256×224 border & palettes).",
+            requiredSize = 256,
+            optional = true
+        ),
+        SGB2(
+            fileName = "sgb2_boot.bin",
+            displayTitle = "Super Game Boy 2 (SGB2 · Exp)",
+            sizeSpec = "256 bytes",
+            description = "Experimental Super Game Boy 2 boot ROM (A=0xFF, JOYP packets, 256×224 border & palettes).",
+            requiredSize = 256,
+            optional = true
         ),
         GBA(
             fileName = "gba_bios.bin",
@@ -49,14 +73,15 @@ object BiosManager {
 
     fun hasConsoleBios(context: Context, console: ConsoleType): Boolean = when (console) {
         ConsoleType.DMG -> isInstalled(context, Slot.DMG)
+        ConsoleType.MGB -> isInstalled(context, Slot.MGB)
         ConsoleType.GBC -> isInstalled(context, Slot.GBC)
+        ConsoleType.SGB -> isInstalled(context, Slot.SGB)
+        ConsoleType.SGB2 -> isInstalled(context, Slot.SGB2)
         ConsoleType.GBA -> isInstalled(context, Slot.GBA)
     }
 
     fun hasAnyCoreBios(context: Context): Boolean {
-        return isInstalled(context, Slot.DMG) ||
-            isInstalled(context, Slot.GBC) ||
-            isInstalled(context, Slot.GBA)
+        return Slot.entries.any { isInstalled(context, it) }
     }
 
     fun readBytes(context: Context, slot: Slot): ByteArray? {
@@ -95,35 +120,33 @@ object BiosManager {
     fun importSlot(context: Context, slot: Slot, bytes: ByteArray): String {
         when (slot) {
             Slot.DMG -> {
-                if (bytes.size != 256) {
-                    throw IllegalArgumentException(
-                        "Invalid dmg_rom.bin size (${bytes.size} bytes). Expected exactly 256 bytes."
-                    )
+                if (bytes.size != 256 || !EveryBoyNative.validateDmgBios(bytes)) {
+                    throw IllegalArgumentException("Invalid dmg_rom.bin (expected 256 bytes).")
                 }
-                if (!EveryBoyNative.validateDmgBios(bytes)) {
-                    throw IllegalArgumentException("dmg_rom.bin appears empty or corrupted.")
+            }
+            Slot.MGB -> {
+                if (bytes.size != 256 || !EveryBoyNative.validateMgbBios(bytes)) {
+                    throw IllegalArgumentException("Invalid mgb_boot.bin (expected 256 bytes).")
+                }
+            }
+            Slot.SGB -> {
+                if (bytes.size != 256 || !EveryBoyNative.validateSgbBios(bytes)) {
+                    throw IllegalArgumentException("Invalid sgb_boot.bin (expected 256 bytes).")
+                }
+            }
+            Slot.SGB2 -> {
+                if (bytes.size != 256 || !EveryBoyNative.validateSgb2Bios(bytes)) {
+                    throw IllegalArgumentException("Invalid sgb2_boot.bin (expected 256 bytes).")
                 }
             }
             Slot.GBC -> {
-                if (bytes.size != 2304) {
-                    throw IllegalArgumentException(
-                        "Invalid cgb_boot.bin size (${bytes.size} bytes). Expected exactly 2,304 bytes."
-                    )
-                }
-                if (!EveryBoyNative.validateCgbBios(bytes)) {
-                    throw IllegalArgumentException("cgb_boot.bin appears empty or corrupted.")
+                if (bytes.size != 2304 || !EveryBoyNative.validateCgbBios(bytes)) {
+                    throw IllegalArgumentException("Invalid cgb_boot.bin (expected 2,304 bytes).")
                 }
             }
             Slot.GBA -> {
-                if (bytes.size != 16384) {
-                    throw IllegalArgumentException(
-                        "Invalid gba_bios.bin size (${bytes.size} bytes). Expected exactly 16,384 bytes."
-                    )
-                }
-                if (!EveryBoyNative.validateGbaBios(bytes)) {
-                    throw IllegalArgumentException(
-                        "gba_bios.bin failed ARM exception vector validation."
-                    )
+                if (bytes.size != 16384 || !EveryBoyNative.validateGbaBios(bytes)) {
+                    throw IllegalArgumentException("Invalid gba_bios.bin (expected 16,384 bytes with valid ARM vectors).")
                 }
             }
         }
@@ -136,8 +159,7 @@ object BiosManager {
             tmp.delete()
         }
 
-        val fp = sha256Short(bytes)
-        return "$fp…"
+        return "${sha256Short(bytes)}…"
     }
 
     fun clearSlot(context: Context, slot: Slot) {
@@ -150,6 +172,9 @@ object BiosManager {
      */
     fun syncAllToNative(context: Context) {
         readBytes(context, Slot.DMG)?.let { EveryBoyNative.initDmgBios(it) }
+        readBytes(context, Slot.MGB)?.let { EveryBoyNative.initMgbBios(it) }
+        readBytes(context, Slot.SGB)?.let { EveryBoyNative.initSgbBios(it) }
+        readBytes(context, Slot.SGB2)?.let { EveryBoyNative.initSgb2Bios(it) }
         readBytes(context, Slot.GBC)?.let { EveryBoyNative.initCgbBios(it) }
         readBytes(context, Slot.GBA)?.let { EveryBoyNative.initGbaBios(it) }
     }
@@ -160,6 +185,9 @@ object BiosManager {
             hasConsoleBios(context, ConsoleType.GBC) -> ConsoleType.GBC
             hasConsoleBios(context, ConsoleType.GBA) -> ConsoleType.GBA
             hasConsoleBios(context, ConsoleType.DMG) -> ConsoleType.DMG
+            hasConsoleBios(context, ConsoleType.MGB) -> ConsoleType.MGB
+            hasConsoleBios(context, ConsoleType.SGB) -> ConsoleType.SGB
+            hasConsoleBios(context, ConsoleType.SGB2) -> ConsoleType.SGB2
             else -> preferred
         }
     }

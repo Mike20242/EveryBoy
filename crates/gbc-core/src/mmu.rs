@@ -6,15 +6,34 @@ use crate::cart::Cartridge;
 use crate::joypad::Joypad;
 use crate::ppu::Ppu;
 use crate::serial::Serial;
+use crate::sgb::SgbState;
 use crate::timer::Timer;
 
 pub const CGB_BOOT_ROM_SIZE: usize = 2304;
 pub const DMG_BOOT_ROM_SIZE: usize = 256;
+pub const MGB_BOOT_ROM_SIZE: usize = 256;
+pub const SGB_BOOT_ROM_SIZE: usize = 256;
+pub const SGB2_BOOT_ROM_SIZE: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConsoleMode {
     Dmg,
+    Mgb,
+    Sgb,
+    Sgb2,
     Gbc,
+}
+
+impl ConsoleMode {
+    #[inline]
+    pub fn is_dmg_like(self) -> bool {
+        !matches!(self, ConsoleMode::Gbc)
+    }
+
+    #[inline]
+    pub fn is_sgb(self) -> bool {
+        matches!(self, ConsoleMode::Sgb | ConsoleMode::Sgb2)
+    }
 }
 
 pub const IRQ_VBLANK: u8 = 0x01;
@@ -35,6 +54,7 @@ pub struct Mmu {
     pub dmg_boot_rom: Option<Vec<u8>>,
     pub boot_rom: Option<Vec<u8>>,
     pub boot_rom_enabled: bool,
+    pub sgb: Option<SgbState>,
 
     pub wram: [[u8; 0x1000]; 8],
     pub wram_bank: usize,
@@ -71,14 +91,22 @@ impl Mmu {
         dmg_boot_rom: Option<Vec<u8>>,
         cgb_boot_rom: Option<Vec<u8>>,
     ) -> Self {
-        let has_boot = match console_mode {
-            ConsoleMode::Dmg => dmg_boot_rom.is_some(),
-            ConsoleMode::Gbc => cgb_boot_rom.is_some(),
+        let has_boot = if console_mode.is_dmg_like() {
+            dmg_boot_rom.is_some()
+        } else {
+            cgb_boot_rom.is_some()
         };
         let mut ppu = Ppu::new();
-        if console_mode == ConsoleMode::Dmg {
+        let sgb = match console_mode {
+            ConsoleMode::Sgb => Some(SgbState::new(false)),
+            ConsoleMode::Sgb2 => Some(SgbState::new(true)),
+            _ => None,
+        };
+        if console_mode.is_dmg_like() {
             ppu.dmg_mode = true;
             ppu.classic_dmg_palette = true;
+            ppu.dmg_palette_id = if console_mode == ConsoleMode::Mgb { 1 } else { 0 };
+            ppu.capture_sgb_shades = console_mode.is_sgb();
         }
         Self {
             cart,
@@ -91,6 +119,7 @@ impl Mmu {
             dmg_boot_rom,
             boot_rom: cgb_boot_rom,
             boot_rom_enabled: has_boot,
+            sgb,
             wram: [[0; 0x1000]; 8],
             wram_bank: 1,
             hram: [0; 0x7F],
@@ -113,20 +142,28 @@ impl Mmu {
 
     pub fn reset(&mut self) {
         self.ppu.reset();
-        if self.console_mode == ConsoleMode::Dmg {
+        if self.console_mode.is_dmg_like() {
             self.ppu.dmg_mode = true;
             self.ppu.classic_dmg_palette = true;
+            self.ppu.dmg_palette_id = if self.console_mode == ConsoleMode::Mgb { 1 } else { 0 };
+            self.ppu.capture_sgb_shades = self.console_mode.is_sgb();
         } else {
             self.ppu.dmg_mode = false;
             self.ppu.classic_dmg_palette = false;
+            self.ppu.dmg_palette_id = 0;
+            self.ppu.capture_sgb_shades = false;
+        }
+        if let Some(ref mut sgb) = self.sgb {
+            sgb.reset();
         }
         self.apu.reset();
         self.timer.reset();
         self.joypad.reset();
         self.serial.reset();
-        self.boot_rom_enabled = match self.console_mode {
-            ConsoleMode::Dmg => self.dmg_boot_rom.is_some(),
-            ConsoleMode::Gbc => self.boot_rom.is_some(),
+        self.boot_rom_enabled = if self.console_mode.is_dmg_like() {
+            self.dmg_boot_rom.is_some()
+        } else {
+            self.boot_rom.is_some()
         };
         self.wram = [[0; 0x1000]; 8];
         self.wram_bank = 1;
@@ -147,17 +184,12 @@ impl Mmu {
         match addr {
             0x0000..=0x00FF => {
                 if self.boot_rom_enabled {
-                    match self.console_mode {
-                        ConsoleMode::Dmg => {
-                            if let Some(ref boot) = self.dmg_boot_rom {
-                                return boot[addr as usize];
-                            }
+                    if self.console_mode.is_dmg_like() {
+                        if let Some(ref boot) = self.dmg_boot_rom {
+                            return boot[addr as usize];
                         }
-                        ConsoleMode::Gbc => {
-                            if let Some(ref boot) = self.boot_rom {
-                                return boot[addr as usize];
-                            }
-                        }
+                    } else if let Some(ref boot) = self.boot_rom {
+                        return boot[addr as usize];
                     }
                 }
                 self.cart.read_rom(addr)
@@ -185,17 +217,25 @@ impl Mmu {
             0xF000..=0xFDFF => self.wram[self.wram_bank][(addr - 0xF000) as usize],
             0xFE00..=0xFE9F => self.ppu.read_oam(addr),
             0xFEA0..=0xFEFF => 0x00,
-            0xFF00 => self.joypad.read(),
+            0xFF00 => {
+                let raw = self.joypad.read();
+                if let Some(ref sgb) = self.sgb {
+                    if (raw & 0x30) == 0x30 {
+                        return 0xF0 | sgb.read_joyp_id();
+                    }
+                }
+                raw
+            }
             0xFF01..=0xFF02 => self.serial.read(addr),
             0xFF04..=0xFF07 => self.timer.read(addr),
             0xFF0F => 0xE0 | (self.if_reg & 0x1F),
             0xFF10..=0xFF3F => self.apu.read(addr),
             0xFF40..=0xFF4B | 0xFF4F | 0xFF68..=0xFF6C => self.ppu.read_reg(addr),
             0xFF4C => {
-                if self.console_mode == ConsoleMode::Dmg { 0xFF } else { self.key0 }
+                if self.console_mode.is_dmg_like() { 0xFF } else { self.key0 }
             }
             0xFF4D => {
-                if self.console_mode == ConsoleMode::Dmg {
+                if self.console_mode.is_dmg_like() {
                     0xFF
                 } else {
                     let speed = if self.double_speed { 0x80 } else { 0x00 };
@@ -215,10 +255,10 @@ impl Mmu {
                 }
             }
             0xFF56 => {
-                if self.console_mode == ConsoleMode::Dmg { 0xFF } else { self.rp }
+                if self.console_mode.is_dmg_like() { 0xFF } else { self.rp }
             }
             0xFF70 => {
-                if self.console_mode == ConsoleMode::Dmg {
+                if self.console_mode.is_dmg_like() {
                     0xFF
                 } else {
                     0xF8 | (self.wram_bank as u8 & 0x07)
@@ -245,7 +285,12 @@ impl Mmu {
             0xF000..=0xFDFF => self.wram[self.wram_bank][(addr - 0xF000) as usize] = val,
             0xFE00..=0xFE9F => self.ppu.write_oam(addr, val),
             0xFEA0..=0xFEFF => {}
-            0xFF00 => self.joypad.write(val),
+            0xFF00 => {
+                self.joypad.write(val);
+                if let Some(ref mut sgb) = self.sgb {
+                    sgb.on_joyp_write(val, self.boot_rom_enabled, &self.ppu.vram[0], self.ppu.lcdc);
+                }
+            }
             0xFF01..=0xFF02 => self.serial.write(addr, val),
             0xFF04..=0xFF07 => {
                 if self.timer.write(addr, val) {
@@ -285,9 +330,10 @@ impl Mmu {
             0xFF50 => {
                 if self.boot_rom_enabled && val != 0 {
                     self.boot_rom_enabled = false;
-                    if self.console_mode == ConsoleMode::Dmg {
+                    if self.console_mode.is_dmg_like() {
                         self.ppu.dmg_mode = true;
                         self.ppu.classic_dmg_palette = true;
+                        self.ppu.dmg_palette_id = if self.console_mode == ConsoleMode::Mgb { 1 } else { 0 };
                     } else {
                         // Apply DMG compatibility mode if cgb_boot.bin requested it via KEY0
                         self.ppu.dmg_mode = (self.key0 & 0x04) != 0;

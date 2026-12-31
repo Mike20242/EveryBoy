@@ -18,6 +18,15 @@ enum class ConsoleType(
         screenHeight = 144,
         biosFileName = "dmg_rom.bin"
     ),
+    MGB(
+        id = 3,
+        shortName = "GBP",
+        fullName = "Game Boy Pocket",
+        romExtHint = ".GB ROM",
+        screenWidth = 160,
+        screenHeight = 144,
+        biosFileName = "mgb_boot.bin"
+    ),
     GBC(
         id = 1,
         shortName = "GBC",
@@ -26,6 +35,24 @@ enum class ConsoleType(
         screenWidth = 160,
         screenHeight = 144,
         biosFileName = "cgb_boot.bin"
+    ),
+    SGB(
+        id = 4,
+        shortName = "SGB",
+        fullName = "Super Game Boy",
+        romExtHint = ".GB ROM",
+        screenWidth = 256,
+        screenHeight = 224,
+        biosFileName = "sgb_boot.bin"
+    ),
+    SGB2(
+        id = 5,
+        shortName = "SGB2",
+        fullName = "Super Game Boy 2",
+        romExtHint = ".GB ROM",
+        screenWidth = 256,
+        screenHeight = 224,
+        biosFileName = "sgb2_boot.bin"
     ),
     GBA(
         id = 2,
@@ -36,6 +63,9 @@ enum class ConsoleType(
         screenHeight = 160,
         biosFileName = "gba_bios.bin"
     );
+
+    val isSgb: Boolean get() = this == SGB || this == SGB2
+    val isDmgFamily: Boolean get() = this == DMG || this == MGB || this == SGB || this == SGB2
 
     companion object {
         fun fromId(id: Int): ConsoleType = entries.firstOrNull { it.id == id } ?: GBC

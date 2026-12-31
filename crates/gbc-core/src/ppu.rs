@@ -38,10 +38,12 @@ pub struct Ppu {
     pub dmg_mode: bool,
     pub classic_dmg_palette: bool,
     pub dmg_palette_id: u8,
+    pub capture_sgb_shades: bool,
     pub color_correction: bool,
 
     prev_stat_irq: bool,
     pub framebuffer: Vec<u8>,
+    pub sgb_shade_indices: Box<[u8; SCREEN_WIDTH * SCREEN_HEIGHT]>,
     // Per-scanline scratch: BG color index (0..3) and BG priority flag (attr bit 7)
     bg_color_idx: [u8; SCREEN_WIDTH],
     bg_priority: [bool; SCREEN_WIDTH],
@@ -91,9 +93,11 @@ impl Ppu {
             dmg_mode: false,
             classic_dmg_palette: false,
             dmg_palette_id: 0,
+            capture_sgb_shades: false,
             color_correction: true,
             prev_stat_irq: false,
             framebuffer,
+            sgb_shade_indices: Box::new([0; SCREEN_WIDTH * SCREEN_HEIGHT]),
             bg_color_idx: [0; SCREEN_WIDTH],
             bg_priority: [false; SCREEN_WIDTH],
         }
@@ -103,10 +107,12 @@ impl Ppu {
         let cc = self.color_correction;
         let classic = self.classic_dmg_palette;
         let pal_id = self.dmg_palette_id;
+        let cap_sgb = self.capture_sgb_shades;
         *self = Self::new();
         self.color_correction = cc;
         self.classic_dmg_palette = classic;
         self.dmg_palette_id = pal_id;
+        self.capture_sgb_shades = cap_sgb;
     }
 
     pub fn read_vram(&self, addr: u16) -> u8 {
@@ -423,7 +429,11 @@ impl Ppu {
             if self.dmg_mode && !bg_enable && !in_window {
                 self.bg_color_idx[x] = 0;
                 self.bg_priority[x] = false;
-                let rgba = self.bg_color(0, (self.bgp & 0x03) as u8);
+                let mapped = (self.bgp & 0x03) as u8;
+                if self.capture_sgb_shades {
+                    self.sgb_shade_indices[ly * SCREEN_WIDTH + x] = mapped;
+                }
+                let rgba = self.bg_color(0, mapped);
                 let px = row_offset + x * 4;
                 self.framebuffer[px..px + 4].copy_from_slice(&rgba);
                 continue;
@@ -480,6 +490,9 @@ impl Ppu {
 
             let rgba = if self.dmg_mode {
                 let mapped = (self.bgp >> (color_num * 2)) & 0x03;
+                if self.capture_sgb_shades {
+                    self.sgb_shade_indices[ly * SCREEN_WIDTH + x] = mapped;
+                }
                 self.bg_color(0, mapped)
             } else {
                 let pal_idx = (attr & 0x07) as usize;
@@ -577,6 +590,9 @@ impl Ppu {
                 let rgba = if self.dmg_mode {
                     let dmg_pal = if (attr & 0x10) != 0 { self.obp1 } else { self.obp0 };
                     let mapped = (dmg_pal >> (color_num * 2)) & 0x03;
+                    if self.capture_sgb_shades {
+                        self.sgb_shade_indices[ly * SCREEN_WIDTH + xu] = mapped;
+                    }
                     let pal_idx = if (attr & 0x10) != 0 { 1 } else { 0 };
                     self.obj_color(pal_idx, mapped)
                 } else {

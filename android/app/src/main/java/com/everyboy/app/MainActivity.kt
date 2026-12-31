@@ -29,8 +29,21 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
     private var currentRomKey: String? = null
     private var colorCorrection = true
     private var fastForward = false
+    private var sgbPaletteIdx = 0
+    private var sgbCropBorder = false
     private var frameCount = 0
     private var prevLrMask = 0
+
+    private val sgbPaletteNames = arrayOf(
+        "SGB 1A (Classic)",
+        "SGB 1B (Warm)",
+        "SGB2 (Cool Slate)",
+        "Game Boy Green",
+        "Ocean Blue",
+        "Sunset Peach",
+        "Soft Lavender",
+        "Monochrome"
+    )
 
     private val prefs by lazy { getSharedPreferences("everyboy_prefs", MODE_PRIVATE) }
 
@@ -66,11 +79,18 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         colorCorrection = prefs.getBoolean("color_correction", true)
         EveryBoyNative.setColorCorrection(colorCorrection)
 
+        sgbPaletteIdx = prefs.getInt("sgb_palette_idx", 0).coerceIn(0, sgbPaletteNames.lastIndex)
+        sgbCropBorder = prefs.getBoolean("sgb_crop_border", false)
+        if (activeConsole.isSgb) {
+            EveryBoyNative.setSgbBuiltinPalette(sgbPaletteIdx)
+        }
+
         everyBoyView = EveryBoyView(this).apply {
             callbacks = this@MainActivity
             consoleType = activeConsole
             biosAvailable = BiosManager.hasConsoleBios(this@MainActivity, activeConsole)
             showLcdGrid = prefs.getBoolean("lcd_grid", true)
+            sgbCropBorder = this@MainActivity.sgbCropBorder
             gbaVideoBadge = false
         }
         audioPlayer.muted = prefs.getBoolean("muted", false)
@@ -116,7 +136,8 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         }
         val hasBios = if (everyBoyView.compatMode160x144) {
             BiosManager.hasConsoleBios(this, ConsoleType.GBC) ||
-                BiosManager.hasConsoleBios(this, ConsoleType.DMG)
+                BiosManager.hasConsoleBios(this, ConsoleType.DMG) ||
+                BiosManager.hasConsoleBios(this, ConsoleType.MGB)
         } else {
             BiosManager.hasConsoleBios(this, activeConsole)
         }
@@ -160,6 +181,9 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                     EveryBoyNative.stepFrameAndCopyArgb(pixels)
                 }
                 everyBoyView.updateFrame(pixels)
+                if (activeConsole.isSgb) {
+                    everyBoyView.sgbHasCustomBorder = EveryBoyNative.sgbHasCustomBorder()
+                }
                 audioPlayer.drainAndWrite()
 
                 if (BuildConfig.DEBUG) {
@@ -218,9 +242,13 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         prefs.edit().putInt("last_console", target.id).apply()
 
         val biosReady = EveryBoyNative.setActiveConsole(target.id)
+        if (target.isSgb) {
+            EveryBoyNative.setSgbBuiltinPalette(sgbPaletteIdx)
+        }
         everyBoyView.consoleType = target
         everyBoyView.setCompatMode(false)
         everyBoyView.gbaVideoBadge = false
+        everyBoyView.sgbHasCustomBorder = false
         everyBoyView.romLoaded = false
         everyBoyView.romTitle = ""
         everyBoyView.biosAvailable = biosReady && BiosManager.hasConsoleBios(this, target)
@@ -296,7 +324,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                 "gba" -> ConsoleType.GBA
                 "gb", "gbc" -> {
                     when (activeConsole) {
-                        ConsoleType.DMG -> {
+                        ConsoleType.DMG, ConsoleType.MGB, ConsoleType.SGB, ConsoleType.SGB2 -> {
                             if (isCgbOnly) {
                                 Toast.makeText(
                                     this,
@@ -305,8 +333,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                                 ).show()
                                 ConsoleType.GBC
                             } else {
-                                // Both DMG (.gb) and dual-mode (.gbc / 0x80) boot on original Game Boy!
-                                ConsoleType.DMG
+                                activeConsole
                             }
                         }
                         ConsoleType.GBC -> ConsoleType.GBC
@@ -323,11 +350,12 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             }
             if (targetConsole == ConsoleType.GBA && (ext == "gb" || ext == "gbc")) {
                 if (!BiosManager.hasConsoleBios(this, ConsoleType.GBC) &&
-                    !BiosManager.hasConsoleBios(this, ConsoleType.DMG)
+                    !BiosManager.hasConsoleBios(this, ConsoleType.DMG) &&
+                    !BiosManager.hasConsoleBios(this, ConsoleType.MGB)
                 ) {
                     Toast.makeText(
                         this,
-                        "Import cgb_boot.bin or dmg_rom.bin for GBA SP GB/GBC compatibility.",
+                        "Import cgb_boot.bin, dmg_rom.bin, or mgb_boot.bin for GBA SP GB/GBC compatibility.",
                         Toast.LENGTH_LONG
                     ).show()
                     startActivity(Intent(this, BiosImportActivity::class.java))
@@ -385,6 +413,9 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
 
         val compat = EveryBoyNative.isGbaCompatMode()
         val isVideo = EveryBoyNative.isGbaVideoActive()
+        if (console.isSgb) {
+            EveryBoyNative.setSgbBuiltinPalette(sgbPaletteIdx)
+        }
         everyBoyView.setCompatMode(compat)
         everyBoyView.gbaVideoBadge = isVideo
         everyBoyView.biosAvailable = if (compat) true else BiosManager.hasConsoleBios(this, console)
@@ -398,6 +429,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         loadBatteryRamIfExists()
 
         everyBoyView.romTitle = result.ifBlank { fallbackName }
+        everyBoyView.sgbHasCustomBorder = false
         everyBoyView.romLoaded = true
 
         startEmuLoop()
@@ -411,6 +443,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         everyBoyView.romLoaded = false
         everyBoyView.romTitle = ""
         everyBoyView.gbaVideoBadge = false
+        everyBoyView.sgbHasCustomBorder = false
         everyBoyView.setCompatMode(false)
         val biosReady = EveryBoyNative.setActiveConsole(activeConsole.id)
         everyBoyView.biosAvailable = biosReady && BiosManager.hasConsoleBios(this, activeConsole)
@@ -507,6 +540,9 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             title = if (everyBoyView.romLoaded) "Change Cartridge" else "Insert Cartridge",
             subtitle = when (activeConsole) {
                 ConsoleType.DMG -> "Load .gb or dual-mode .gbc ROM on Game Boy"
+                ConsoleType.MGB -> "Load .gb or dual-mode .gbc ROM on Game Boy Pocket"
+                ConsoleType.SGB -> "Load .gb / SGB-enhanced ROM on Super Game Boy"
+                ConsoleType.SGB2 -> "Load .gb / SGB-enhanced ROM on Super Game Boy 2"
                 ConsoleType.GBC -> "Load .gbc or .gb ROM on Game Boy Color"
                 ConsoleType.GBA -> "Load .gba, .gbc, or .gb (auto GB/GBC hardware mode)"
             }
@@ -525,11 +561,39 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                 badge = lastConsole.shortName,
                 badgeAccent = when (lastConsole) {
                     ConsoleType.DMG -> Color.parseColor("#6E870B")
+                    ConsoleType.MGB -> Color.parseColor("#757B80")
                     ConsoleType.GBC -> Color.parseColor("#7C4DB3")
+                    ConsoleType.SGB -> Color.parseColor("#6B5AA8")
+                    ConsoleType.SGB2 -> Color.parseColor("#3B78C4")
                     ConsoleType.GBA -> Color.parseColor("#C22938")
                 }
             ) {
                 loadLastRom()
+            }
+        }
+
+        if (activeConsole.isSgb) {
+            val sgbAccent = if (activeConsole == ConsoleType.SGB2) Color.parseColor("#3B78C4") else Color.parseColor("#6B5AA8")
+            actions += ModernMenuSheet.MenuAction(
+                icon = "🎨",
+                title = "SGB Color Palette",
+                subtitle = "${sgbPaletteNames[sgbPaletteIdx]} (tap to cycle)",
+                badge = "PAL",
+                badgeAccent = sgbAccent
+            ) {
+                sgbPaletteIdx = (sgbPaletteIdx + 1) % sgbPaletteNames.size
+                EveryBoyNative.setSgbBuiltinPalette(sgbPaletteIdx)
+                prefs.edit().putInt("sgb_palette_idx", sgbPaletteIdx).apply()
+            }
+            actions += ModernMenuSheet.MenuAction(
+                icon = "▣",
+                title = "SGB Border Mode",
+                subtitle = if (sgbCropBorder) "Cropped 160×144 (GB_BORDER_NEVER)" else "Full 256×224 frame (GB_BORDER_SGB)",
+                toggleState = !sgbCropBorder
+            ) {
+                sgbCropBorder = !sgbCropBorder
+                everyBoyView.sgbCropBorder = sgbCropBorder
+                prefs.edit().putBoolean("sgb_crop_border", sgbCropBorder).apply()
             }
         }
 
@@ -576,6 +640,9 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                 stopEmuLoop()
                 saveBatteryRamIfNeeded()
                 EveryBoyNative.reset()
+                if (activeConsole.isSgb) {
+                    EveryBoyNative.setSgbBuiltinPalette(sgbPaletteIdx)
+                }
                 if (everyBoyView.romLoaded) {
                     loadBatteryRamIfExists()
                 }

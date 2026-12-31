@@ -200,7 +200,10 @@ class BiosImportActivity : AppCompatActivity() {
         cardsContainer.removeAllViews()
         val accentMap = mapOf(
             BiosManager.Slot.DMG to "#9BBC0F",
+            BiosManager.Slot.MGB to "#9FA4A8",
             BiosManager.Slot.GBC to "#9D76D6",
+            BiosManager.Slot.SGB to "#7F6CC4",
+            BiosManager.Slot.SGB2 to "#4A90E2",
             BiosManager.Slot.GBA to "#E03A49"
         )
 
