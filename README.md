@@ -13,6 +13,15 @@ A pure-Rust + C++17, multi-console Android emulator (`com.everyboy.app`) featuri
 
 No proprietary BIOS images or ROM files are bundled in this repository or the built APKs.
 
+## Documentation
+
+Detailed guides are available in `docs/`:
+
+- **[Architecture](docs/ARCHITECTURE.md)** — How the Android UI, C++17 intro, JNI bridge, and Rust cores work together.
+- **[BIOS Setup Guide](docs/BIOS_SETUP.md)** — Required/optional BIOS files, validation rules, `gbc_bios.bin` migration, and `gba_proto_bios.gba` switching.
+- **[Saves & Pokémon Wireless Link](docs/SAVES_AND_WIRELESS.md)** — Cross-console saves, **Import Battery (`.sav`)**, and two-phone AGB-015 RFU wireless setup.
+- **[Building & Exporting](docs/BUILDING.md)** — Full Rust, C++ CMake, Debug/Release APK, signing, and ADB install instructions.
+
 ## Features
 
 - **C++17 First-Startup Intro:** Animated `360×640` software-rendered splash (`libeveryboy_intro.so`) with 48 kHz stereo synthesized FM bell arpeggio & shimmer chime (tap anywhere to skip).
