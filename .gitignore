@@ -51,3 +51,9 @@ BIOS/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# ROMs (for debugging purpose)
+ROMS/
+*.gb
+*.gbc
+*.gba

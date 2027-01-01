@@ -74,6 +74,7 @@ pub struct SgbState {
     pending_border_rgba: Box<[u8; SGB_FRAMEBUFFER_BYTES]>,
     border_animation: u8, // SameBoy 105 -> 64 (hold) -> 32 (fade out & swap) -> 0 (fade in)
     pub has_border: bool,
+    custom_border_started: bool,
     has_chr_lo: bool,
     has_pct: bool,
 
@@ -123,6 +124,7 @@ impl SgbState {
             pending_border_rgba: Box::new([0; SGB_FRAMEBUFFER_BYTES]),
             border_animation: 0,
             has_border: false,
+            custom_border_started: false,
             has_chr_lo: false,
             has_pct: false,
             mask_mode: 0,
@@ -604,7 +606,17 @@ impl SgbState {
         }
     }
 
+    fn ensure_custom_border_buffers_cleared(&mut self) {
+        if !self.custom_border_started {
+            self.border_tiles.fill([0; 32]);
+            self.border_map.fill(0);
+            self.border_pals = [[0; 16]; 4];
+            self.custom_border_started = true;
+        }
+    }
+
     fn cmd_chr_trn(&mut self, vram0: &[u8; 0x2000], lcdc: u8) {
+        self.ensure_custom_border_buffers_cleared();
         let buf = Self::read_vram_transfer(vram0, lcdc);
         let hi = (self.packets[0][1] & 0x01) != 0;
         let base_tile = if hi { 128 } else { 0 };
@@ -621,6 +633,7 @@ impl SgbState {
     }
 
     fn cmd_pct_trn(&mut self, vram0: &[u8; 0x2000], lcdc: u8) {
+        self.ensure_custom_border_buffers_cleared();
         let buf = Self::read_vram_transfer(vram0, lcdc);
         for i in 0..(32 * 28) {
             self.border_map[i] = u16::from_le_bytes([buf[i * 2], buf[i * 2 + 1]]);
@@ -647,13 +660,12 @@ impl SgbState {
     }
 
     /// Rasterizes the active 32x28 SNES 4bpp border into a 256x224 RGBA buffer.
+    ///
+    /// Color index 0 and unused tile entries are left transparent (`alpha = 0`) so
+    /// `composite_gb_frame()` dynamically fills them with the shared SNES CGRAM[0]
+    /// backdrop color (`palettes[0][0]`), matching real SGB hardware.
     fn render_border_into(&self, dst: &mut [u8; SGB_FRAMEBUFFER_BYTES]) {
-        for px in dst.chunks_exact_mut(4) {
-            px[0] = 0;
-            px[1] = 0;
-            px[2] = 0;
-            px[3] = 0xFF;
-        }
+        dst.fill(0);
         for ty in 0..28usize {
             for tx in 0..32usize {
                 let entry = self.border_map[ty * 32 + tx];
@@ -682,8 +694,9 @@ impl SgbState {
                         if ci == 0 {
                             continue;
                         }
+                        let color = self.border_pals[pal_idx][ci as usize];
                         let x = tx * 8 + px;
-                        let rgba = rgb555_to_rgba(self.border_pals[pal_idx][ci as usize]);
+                        let rgba = rgb555_to_rgba(color);
                         let off = (y * SGB_SCREEN_WIDTH + x) * 4;
                         dst[off..off + 4].copy_from_slice(&rgba);
                     }
@@ -759,10 +772,10 @@ impl SgbState {
     /// and the centered 160x144 window (SameBoy intro animation for frames 0..200, then GB video).
     pub fn composite_gb_frame(&mut self, shade_indices: &[u8; GB_W * GB_H]) {
         // Advance SameBoy 2-stage border transition (hold -> fade out -> swap -> fade in)
-        let border_fade_sub: u8 = if self.border_animation == 0
-            || self.border_animation > 64
-            || self.boot_frame < SGB_INTRO_ANIMATION_LENGTH
-        {
+        // Wait until the SameBoy intro finishes before counting down or swapping borders.
+        let border_fade_sub: u8 = if self.boot_frame < SGB_INTRO_ANIMATION_LENGTH {
+            0
+        } else if self.border_animation == 0 || self.border_animation > 64 {
             if self.border_animation != 0 {
                 self.border_animation -= 1;
             }
@@ -775,25 +788,34 @@ impl SgbState {
             self.border_animation
         };
 
-        if self.border_animation == 32 {
+        if self.boot_frame >= SGB_INTRO_ANIMATION_LENGTH && self.border_animation == 32 {
             self.border_rgba.copy_from_slice(&self.pending_border_rgba[..]);
             self.has_border = true;
         }
 
         if self.has_border {
+            let backdrop = rgb555_to_rgba(self.palettes[0][0]);
             if border_fade_sub == 0 {
-                self.framebuffer.copy_from_slice(&self.border_rgba[..]);
-            } else {
-                let sub = border_fade_sub as u16;
                 for (dst, src) in self
                     .framebuffer
                     .chunks_exact_mut(4)
                     .zip(self.border_rgba.chunks_exact(4))
                 {
-                    let dec = (sub << 3) | (sub >> 2);
-                    dst[0] = (src[0] as u16).saturating_sub(dec) as u8;
-                    dst[1] = (src[1] as u16).saturating_sub(dec) as u8;
-                    dst[2] = (src[2] as u16).saturating_sub(dec) as u8;
+                    let col = if src[3] == 0 { backdrop } else { [src[0], src[1], src[2], 0xFF] };
+                    dst.copy_from_slice(&col);
+                }
+            } else {
+                let sub = border_fade_sub as u16;
+                let dec = (sub << 3) | (sub >> 2);
+                for (dst, src) in self
+                    .framebuffer
+                    .chunks_exact_mut(4)
+                    .zip(self.border_rgba.chunks_exact(4))
+                {
+                    let col = if src[3] == 0 { backdrop } else { [src[0], src[1], src[2], 0xFF] };
+                    dst[0] = (col[0] as u16).saturating_sub(dec) as u8;
+                    dst[1] = (col[1] as u16).saturating_sub(dec) as u8;
+                    dst[2] = (col[2] as u16).saturating_sub(dec) as u8;
                     dst[3] = 0xFF;
                 }
             }
