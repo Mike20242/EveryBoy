@@ -20,7 +20,10 @@ import android.widget.TextView
 object ConsoleWikiSheet {
 
     data class Entry(
-        val console: ConsoleType,
+        val id: String,
+        val shortName: String,
+        val fullName: String,
+        val biosHint: String,
         val subtitle: String,
         val released: String,
         val discontinued: String,
@@ -34,12 +37,16 @@ object ConsoleWikiSheet {
         val accentHex: String,
         val summary: String,
         val history: List<String>,
-        val wikiSource: String
+        val wikiSource: String,
+        val isPlaceholder: Boolean = false
     )
 
     private val entries = mapOf(
-        ConsoleType.DMG to Entry(
-            console = ConsoleType.DMG,
+        "DMG" to Entry(
+            id = "DMG",
+            shortName = "GB",
+            fullName = "Game Boy",
+            biosHint = "dmg_rom.bin",
             subtitle = "Dot Matrix Game · 4th Generation Handheld",
             released = "JP Apr 21, 1989 · NA Jul 31, 1989 · EU Sep 28, 1990",
             discontinued = "Mar 23, 2003 (Game Boy line)",
@@ -60,8 +67,11 @@ object ConsoleWikiSheet {
             ),
             wikiSource = "en.wikipedia.org/wiki/Game_Boy"
         ),
-        ConsoleType.MGB to Entry(
-            console = ConsoleType.MGB,
+        "MGB" to Entry(
+            id = "MGB",
+            shortName = "GBP",
+            fullName = "Game Boy Pocket",
+            biosHint = "mgb_boot.bin",
             subtitle = "Compact Monochrome Revision",
             released = "JP Jul 21, 1996 · NA Sep 3, 1996 · EU 1996",
             discontinued = "2003 (part of original Game Boy line)",
@@ -82,8 +92,37 @@ object ConsoleWikiSheet {
             ),
             wikiSource = "en.wikipedia.org/wiki/Game_Boy#Game_Boy_Pocket"
         ),
-        ConsoleType.GBC to Entry(
-            console = ConsoleType.GBC,
+        "GBL" to Entry(
+            id = "GBL",
+            shortName = "GBL",
+            fullName = "Game Boy Light",
+            biosHint = "Placeholder (coming soon)",
+            subtitle = "Japan-Exclusive Backlit Monochrome Revision",
+            released = "JP Apr 14, 1998",
+            discontinued = "Early 2000s (Japan only)",
+            modelCode = "MGL-001",
+            cpu = "Custom 8-bit Sharp LR35902 (4.19 MHz)",
+            memory = "8 KB WRAM · 8 KB VRAM",
+            display = "160×144 px · STN LCD with blue-green EL backlight",
+            audio = "4-channel PSG (mono speaker, stereo headphones)",
+            power = "2× AA batteries (~12 hrs light on / ~20 hrs light off)",
+            sales = "Japan-exclusive release (part of 118.69M GB total)",
+            accentHex = "#3A9B96",
+            summary = "Released exclusively in Japan, the Game Boy Light was slightly larger than the Game Boy Pocket and featured an electroluminescent backlight switch on the power slider—making it the only backlit Nintendo handheld prior to the Game Boy Advance SP.",
+            history = listOf(
+                "Apr 14, 1998 — Launched solely in Japan in Gold and Silver standard finishes.",
+                "Switched from AAA back to two AA batteries to power the integrated EL backlight.",
+                "Featured numerous limited editions, including Astro Boy, Famitsu, and Pokémon Center Tokyo.",
+                "Superseded later in 1998 by the Game Boy Color."
+            ),
+            wikiSource = "en.wikipedia.org/wiki/Game_Boy#Game_Boy_Light",
+            isPlaceholder = true
+        ),
+        "GBC" to Entry(
+            id = "GBC",
+            shortName = "GBC",
+            fullName = "Game Boy Color",
+            biosHint = "gbc_bios.bin",
             subtitle = "8-Bit Color Handheld · 5th Generation",
             released = "JP Oct 21, 1998 · NA Nov 18, 1998 · EU Nov 23, 1998",
             discontinued = "Mar 31, 2003",
@@ -104,8 +143,11 @@ object ConsoleWikiSheet {
             ),
             wikiSource = "en.wikipedia.org/wiki/Game_Boy_Color"
         ),
-        ConsoleType.SGB to Entry(
-            console = ConsoleType.SGB,
+        "SGB" to Entry(
+            id = "SGB",
+            shortName = "SGB",
+            fullName = "Super Game Boy",
+            biosHint = "sgb_boot.bin",
             subtitle = "SNES Game Boy Cartridge Peripheral",
             released = "JP Jun 14, 1994 · NA Jun 1994 · EU Sep 1994",
             discontinued = "Late 1990s (replaced by SGB2 in Japan)",
@@ -126,8 +168,11 @@ object ConsoleWikiSheet {
             ),
             wikiSource = "en.wikipedia.org/wiki/Super_Game_Boy"
         ),
-        ConsoleType.SGB2 to Entry(
-            console = ConsoleType.SGB2,
+        "SGB2" to Entry(
+            id = "SGB2",
+            shortName = "SGB2",
+            fullName = "Super Game Boy 2",
+            biosHint = "sgb2_boot.bin",
             subtitle = "Japan-Exclusive Revised SNES Peripheral",
             released = "JP Jan 30, 1998",
             discontinued = "Late 1990s / early 2000s",
@@ -148,32 +193,105 @@ object ConsoleWikiSheet {
             ),
             wikiSource = "en.wikipedia.org/wiki/Super_Game_Boy#Super_Game_Boy_2"
         ),
-        ConsoleType.GBA to Entry(
-            console = ConsoleType.GBA,
-            subtitle = "32-Bit Handheld · GBA & GBA SP Family",
-            released = "GBA: JP Mar 21, 2001 · NA Jun 11, 2001 · EU Jun 22, 2001",
-            discontinued = "2010 (global GBA line)",
-            modelCode = "AGB-001 · AGS-001 · AGS-101",
+        "GBA_OG" to Entry(
+            id = "GBA_OG",
+            shortName = "GBA",
+            fullName = "Game Boy Advance",
+            biosHint = "gba_bios.bin",
+            subtitle = "32-Bit Landscape Handheld · 6th Generation",
+            released = "JP Mar 21, 2001 · NA Jun 11, 2001 · EU Jun 22, 2001",
+            discontinued = "2008 / 2010 (global GBA line)",
+            modelCode = "AGB-001",
             cpu = "32-bit ARM7TDMI (16.78 MHz) + LR35902 compat core",
             memory = "288 KB WRAM (256 KB EWRAM + 32 KB IWRAM) · 96 KB VRAM",
-            display = "240×160 px · 3:2 widescreen TFT LCD (32,768 colors)",
+            display = "240×160 px · 2.9 in reflective 3:2 TFT LCD",
             audio = "4-ch GB PSG + dual 8-bit Direct Sound FIFOs",
-            power = "GBA: 2× AA · SP: rechargeable Li-ion battery",
-            sales = "81.51 million total GBA line (incl. 43.57M GBA SP)",
-            accentHex = "#1E6BC8",
-            summary = "Nintendo's 32-bit successor to the Game Boy Color delivered a powerful ARM7TDMI processor and 3:2 display while keeping full hardware backward compatibility with GB/GBC games. The GBA SP added a compact clamshell body, illuminated screen, and rechargeable battery.",
+            power = "2× AA batteries (~15 hours)",
+            sales = "Included in 81.51 million total GBA line",
+            accentHex = "#5A4CA8",
+            summary = "The original horizontal Game Boy Advance introduced 32-bit ARM7TDMI performance, L/R shoulder triggers, and a 3:2 widescreen display while preserving full hardware backward compatibility with Game Boy and Game Boy Color cartridges.",
             history = listOf(
-                "Mar 21, 2001 — Launched in Japan; NA Jun 11, 2001, EU Jun 22, 2001 (China 2004 as iQue Game Boy Advance).",
-                "Feb 14, 2003 — GBA SP (AGS-001, frontlit) launched in Japan; NA Mar 23, 2003, EU Mar 28, 2003.",
-                "2004 — Wireless Adapter (AGB-015) bundled with Pokémon FireRed/LeafGreen for cable-free multiplayer.",
-                "Sep 2005 — Revised backlit GBA SP (AGS-101) introduced alongside the Game Boy Micro; line discontinued in 2010."
+                "Mar 21, 2001 — Launched in Japan alongside F-Zero: Maximum Velocity and Super Mario Advance.",
+                "Jun 2001 — Released in North America (Jun 11) and Europe (Jun 22).",
+                "2004 — Released in mainland China as the iQue Game Boy Advance.",
+                "Succeeded in 2003 by the clamshell, frontlit Game Boy Advance SP."
+            ),
+            wikiSource = "en.wikipedia.org/wiki/Game_Boy_Advance",
+            isPlaceholder = false
+        ),
+        "GBA_SP" to Entry(
+            id = "GBA_SP",
+            shortName = "GBA SP",
+            fullName = "Game Boy Advance SP",
+            biosHint = "gba_bios.bin",
+            subtitle = "32-Bit Clamshell / Illuminated Revision",
+            released = "JP Feb 14, 2003 · NA Mar 23, 2003 · EU Mar 28, 2003",
+            discontinued = "2010 (global GBA line)",
+            modelCode = "AGS-001 · AGS-101",
+            cpu = "32-bit ARM7TDMI (16.78 MHz) + LR35902 compat core",
+            memory = "288 KB WRAM (256 KB EWRAM + 32 KB IWRAM) · 96 KB VRAM",
+            display = "240×160 px · 2.9 in frontlit (AGS-001) or backlit (AGS-101) TFT",
+            audio = "4-ch GB PSG + dual 8-bit Direct Sound FIFOs",
+            power = "Rechargeable Li-ion battery (~10–18 hours)",
+            sales = "43.57 million (part of 81.51M GBA family total)",
+            accentHex = "#1E6BC8",
+            summary = "A redesigned clamshell revision of the Game Boy Advance adding an integrated frontlight (AGS-001) or brighter backlight (AGS-101) and a rechargeable lithium-ion battery, while keeping full GB/GBC backward compatibility. Rendered here in a CNC unhinged shell.",
+            history = listOf(
+                "Feb 14, 2003 — Launched in Japan; NA Mar 23, 2003, EU Mar 28, 2003.",
+                "2004 — Wireless Adapter (AGB-015) bundled with Pokémon FireRed/LeafGreen.",
+                "Sep 2005 — Revised backlit AGS-101 model released with two brightness levels.",
+                "Full GB/GBC compatibility preserved via automatic hardware cartridge switching."
             ),
             wikiSource = "en.wikipedia.org/wiki/Game_Boy_Advance_SP"
+        ),
+        "GBA_MICRO" to Entry(
+            id = "GBA_MICRO",
+            shortName = "Micro",
+            fullName = "Game Boy Micro",
+            biosHint = "gba_bios.bin (GBA only · no GB/GBC)",
+            subtitle = "Ultra-Compact 32-Bit Revision · No GB/GBC Support",
+            released = "JP Sep 13, 2005 · NA Sep 19, 2005 · EU Nov 4, 2005",
+            discontinued = "2007 / 2008",
+            modelCode = "OXY-001",
+            cpu = "32-bit ARM7TDMI (16.78 MHz) — GBA mode only",
+            memory = "288 KB WRAM · 96 KB VRAM",
+            display = "240×160 px · 2.0 in backlit TFT LCD (5 brightness levels)",
+            audio = "4-ch GB PSG + dual 8-bit Direct Sound FIFOs (3.5mm jack)",
+            power = "Rechargeable 460 mAh Li-ion battery (~4–8 hours)",
+            sales = "2.42 million (part of 81.51M GBA family total)",
+            accentHex = "#8C939C",
+            summary = "The final console in the Game Boy line featured a brushed aluminum body, interchangeable faceplates, and a sharp 2.0-inch backlit display. Unlike the original GBA and GBA SP, it removed the Z80/LR35902 compatibility hardware and cannot play Game Boy or Game Boy Color games.",
+            history = listOf(
+                "Sep 13, 2005 — Released in Japan coinciding with the 20th anniversary of Super Mario Bros.",
+                "Sep 19, 2005 — Launched in North America; Oct 1 China; Nov 3 Australia; Nov 4 Europe.",
+                "Lacks Game Boy and Game Boy Color backward compatibility (GBA cartridges only).",
+                "2007–2008 — Quietly discontinued as Nintendo focused on the Nintendo DS line."
+            ),
+            wikiSource = "en.wikipedia.org/wiki/Game_Boy_Micro",
+            isPlaceholder = false
         )
     )
 
     fun show(context: Context, console: ConsoleType, onLaunch: () -> Unit) {
-        val entry = entries[console] ?: return
+        val key = when (console) {
+            ConsoleType.DMG -> "DMG"
+            ConsoleType.MGB -> "MGB"
+            ConsoleType.GBC -> "GBC"
+            ConsoleType.SGB -> "SGB"
+            ConsoleType.SGB2 -> "SGB2"
+            ConsoleType.GBA -> "GBA_SP"
+            ConsoleType.GBA_OG -> "GBA_OG"
+            ConsoleType.GBA_MICRO -> "GBA_MICRO"
+        }
+        showEntry(context, entries.getValue(key), onLaunch)
+    }
+
+    fun showById(context: Context, id: String, onLaunch: (() -> Unit)? = null) {
+        val entry = entries[id] ?: return
+        showEntry(context, entry, onLaunch)
+    }
+
+    private fun showEntry(context: Context, entry: Entry, onLaunch: (() -> Unit)?) {
         val accent = Color.parseColor(entry.accentHex)
         val density = context.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
@@ -195,7 +313,7 @@ object ConsoleWikiSheet {
         }
 
         val badge = TextView(context).apply {
-            text = "${console.shortName} · ${entry.modelCode}"
+            text = "${entry.shortName} · ${entry.modelCode}" + if (entry.isPlaceholder) " · SOON" else ""
             textSize = 11f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -213,7 +331,7 @@ object ConsoleWikiSheet {
         root.addView(badge)
 
         val title = TextView(context).apply {
-            text = console.fullName
+            text = entry.fullName
             textSize = 22f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             setTextColor(Color.parseColor("#2A1F14"))
@@ -262,7 +380,7 @@ object ConsoleWikiSheet {
         addSpec("Audio", entry.audio)
         addSpec("Power", entry.power)
         addSpec("Units sold", entry.sales)
-        addSpec("BIOS file", console.biosFileName)
+        addSpec("BIOS file", entry.biosHint)
         body.addView(specBox)
 
         val summaryTitle = TextView(context).apply {
@@ -330,24 +448,40 @@ object ConsoleWikiSheet {
             setPadding(dp(16), dp(10), dp(16), dp(10))
             setOnClickListener { dialog.dismiss() }
         }
-        val launchBtn = TextView(context).apply {
-            text = "Open ${console.shortName}"
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(10).toFloat()
-                setColor(accent)
-            }
-            setOnClickListener {
-                dialog.dismiss()
-                onLaunch()
-            }
-        }
         btnRow.addView(closeBtn)
-        btnRow.addView(launchBtn)
+        if (!entry.isPlaceholder && onLaunch != null) {
+            val launchBtn = TextView(context).apply {
+                text = "Open ${entry.shortName}"
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                setPadding(dp(18), dp(10), dp(18), dp(10))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(10).toFloat()
+                    setColor(accent)
+                }
+                setOnClickListener {
+                    dialog.dismiss()
+                    onLaunch()
+                }
+            }
+            btnRow.addView(launchBtn)
+        } else {
+            val soonPill = TextView(context).apply {
+                text = "Coming Soon"
+                textSize = 12.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#6E5D47"))
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(10).toFloat()
+                    setColor(Color.parseColor("#E3D7C3"))
+                }
+            }
+            btnRow.addView(soonPill)
+        }
         root.addView(btnRow)
 
         dialog.setContentView(root)

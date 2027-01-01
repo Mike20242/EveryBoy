@@ -54,6 +54,8 @@ class ModernMenuSheet(
             ConsoleType.SGB -> "#7F6CC4"
             ConsoleType.SGB2 -> "#4A90E2"
             ConsoleType.GBA -> "#E03A49"
+            ConsoleType.GBA_OG -> "#6E5EC2"
+            ConsoleType.GBA_MICRO -> "#9AA1AC"
         }
         val accent = Color.parseColor(accentHex)
 

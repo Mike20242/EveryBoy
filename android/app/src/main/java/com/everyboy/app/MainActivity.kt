@@ -2,6 +2,7 @@ package com.everyboy.app
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -91,6 +92,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
 
         val requestedId = intent.getIntExtra(EXTRA_CONSOLE_ID, prefs.getInt("last_console", ConsoleType.GBC.id))
         activeConsole = BiosManager.bestInitialConsole(this, ConsoleType.fromId(requestedId))
+        applyOrientationForConsole(activeConsole)
         prefs.edit().putInt("last_console", activeConsole.id).apply()
         EveryBoyNative.setActiveConsole(activeConsole.id)
 
@@ -120,7 +122,17 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             (v as EveryBoyView).topInset = cutout.top
             v.bottomInset = cutout.bottom
+            v.leftInset = cutout.left
+            v.rightInset = cutout.right
             insets
+        }
+    }
+
+    private fun applyOrientationForConsole(console: ConsoleType) {
+        requestedOrientation = if (console.isLandscape) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
 
@@ -258,6 +270,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         stopEmuLoop()
         saveBatteryRamIfNeeded()
         activeConsole = target
+        applyOrientationForConsole(target)
         currentRomKey = null
         prefs.edit().putInt("last_console", target.id).apply()
 
@@ -304,7 +317,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             val isCgbOnly = cgbFlag == 0xC0
 
             val targetConsole = when (ext) {
-                "gba" -> ConsoleType.GBA
+                "gba" -> if (activeConsole.isGbaFamily) activeConsole else ConsoleType.GBA
                 "gb", "gbc" -> {
                     when (activeConsole) {
                         ConsoleType.DMG, ConsoleType.MGB, ConsoleType.SGB, ConsoleType.SGB2 -> {
@@ -320,9 +333,17 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                             }
                         }
                         ConsoleType.GBC -> ConsoleType.GBC
-                        // Hardware authentic behavior: GBA SP stays on GBA SP and switches
-                        // into embedded GB/GBC compatibility mode automatically!
-                        ConsoleType.GBA -> ConsoleType.GBA
+                        // Hardware authentic behavior: GBA & GBA SP switch into embedded GB/GBC mode;
+                        // Game Boy Micro hardware lacks GB/GBC backward compatibility.
+                        ConsoleType.GBA, ConsoleType.GBA_OG -> activeConsole
+                        ConsoleType.GBA_MICRO -> {
+                            Toast.makeText(
+                                this,
+                                "Game Boy Micro does not support Game Boy or Game Boy Color games.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return
+                        }
                     }
                 }
                 else -> activeConsole
@@ -331,14 +352,14 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             if (targetConsole != activeConsole) {
                 switchConsole(targetConsole)
             }
-            if (targetConsole == ConsoleType.GBA && (ext == "gb" || ext == "gbc")) {
+            if (targetConsole.supportsGbGbcCompat && (ext == "gb" || ext == "gbc")) {
                 if (!BiosManager.hasConsoleBios(this, ConsoleType.GBC) &&
                     !BiosManager.hasConsoleBios(this, ConsoleType.DMG) &&
                     !BiosManager.hasConsoleBios(this, ConsoleType.MGB)
                 ) {
                     Toast.makeText(
                         this,
-                        "Import gbc_bios.bin, dmg_rom.bin, or mgb_boot.bin for GBA SP GB/GBC compatibility.",
+                        "Import gbc_bios.bin, dmg_rom.bin, or mgb_boot.bin for ${targetConsole.fullName} GB/GBC compatibility.",
                         Toast.LENGTH_LONG
                     ).show()
                     startActivity(Intent(this, BiosImportActivity::class.java))
@@ -389,7 +410,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
 
         // Cross-compatibility save key: all GB/GBC/GBP/SGB/SGB2/GBA-compat consoles share
         // `gb_<sha256>.sav`; native GBA cartridges use `gba_<sha256>.sav`.
-        val isGbFamily = (console != ConsoleType.GBA) || compat
+        val isGbFamily = !console.isGbaFamily || compat
         val savePrefix = if (isGbFamily) "gb" else "gba"
         val romHash = sha256ShortFile(romFile)
         currentRomKey = if (EveryBoyNative.hasBattery()) {
@@ -490,8 +511,8 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
     }
 
     override fun onButtonsChanged(mask: Int) {
-        // Real GBA SP hardware feature: L / R toggles Original (10:9) vs Wide (3:2) aspect in GB/GBC compat mode!
-        if (activeConsole == ConsoleType.GBA && everyBoyView.compatMode160x144) {
+        // Real GBA/GBA SP hardware feature: L / R toggles Original (10:9) vs Wide (3:2) aspect in GB/GBC compat mode!
+        if (activeConsole.supportsGbGbcCompat && everyBoyView.compatMode160x144) {
             val lrMask = mask and ((1 shl 8) or (1 shl 9))
             val rising = lrMask and prevLrMask.inv()
             prevLrMask = lrMask
@@ -660,7 +681,8 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                 ConsoleType.SGB -> "Load .gb / SGB-enhanced ROM on Super Game Boy"
                 ConsoleType.SGB2 -> "Load .gb / SGB-enhanced ROM on Super Game Boy 2"
                 ConsoleType.GBC -> "Load .gbc or .gb ROM on Game Boy Color"
-                ConsoleType.GBA -> "Load .gba, .gbc, or .gb (auto GB/GBC hardware mode)"
+                ConsoleType.GBA, ConsoleType.GBA_OG -> "Load .gba, .gbc, or .gb (auto GB/GBC hardware mode)"
+                ConsoleType.GBA_MICRO -> "Load .gba ROM only (no GB/GBC hardware support)"
             }
         ) {
             pickRomLauncher.launch(arrayOf("*/*"))
@@ -691,7 +713,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             }
         }
 
-        if (activeConsole == ConsoleType.GBA) {
+        if (activeConsole.isGbaFamily) {
             if (everyBoyView.compatMode160x144) {
                 actions += ModernMenuSheet.MenuAction(
                     icon = "↔",

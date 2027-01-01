@@ -101,7 +101,9 @@ object BiosManager {
         ConsoleType.GBC -> isInstalled(context, Slot.GBC)
         ConsoleType.SGB -> isInstalled(context, Slot.SGB)
         ConsoleType.SGB2 -> isInstalled(context, Slot.SGB2)
-        ConsoleType.GBA -> isInstalled(context, Slot.GBA) || isInstalled(context, Slot.GBA_PROTO)
+        ConsoleType.GBA,
+        ConsoleType.GBA_OG,
+        ConsoleType.GBA_MICRO -> isInstalled(context, Slot.GBA) || isInstalled(context, Slot.GBA_PROTO)
     }
 
     fun hasAnyCoreBios(context: Context): Boolean {

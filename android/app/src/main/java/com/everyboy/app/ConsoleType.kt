@@ -56,9 +56,27 @@ enum class ConsoleType(
     ),
     GBA(
         id = 2,
-        shortName = "GBA",
+        shortName = "GBA SP",
         fullName = "Game Boy Advance SP",
-        romExtHint = ".GBA ROM",
+        romExtHint = ".GBA / .GBC / .GB",
+        screenWidth = 240,
+        screenHeight = 160,
+        biosFileName = "gba_bios.bin"
+    ),
+    GBA_OG(
+        id = 6,
+        shortName = "GBA",
+        fullName = "Game Boy Advance",
+        romExtHint = ".GBA / .GBC / .GB",
+        screenWidth = 240,
+        screenHeight = 160,
+        biosFileName = "gba_bios.bin"
+    ),
+    GBA_MICRO(
+        id = 7,
+        shortName = "Micro",
+        fullName = "Game Boy Micro",
+        romExtHint = ".GBA ONLY",
         screenWidth = 240,
         screenHeight = 160,
         biosFileName = "gba_bios.bin"
@@ -66,6 +84,9 @@ enum class ConsoleType(
 
     val isSgb: Boolean get() = this == SGB || this == SGB2
     val isDmgFamily: Boolean get() = this == DMG || this == MGB || this == SGB || this == SGB2
+    val isGbaFamily: Boolean get() = this == GBA || this == GBA_OG || this == GBA_MICRO
+    val isLandscape: Boolean get() = this == GBA_OG || this == GBA_MICRO
+    val supportsGbGbcCompat: Boolean get() = this == GBA || this == GBA_OG
 
     companion object {
         fun fromId(id: Int): ConsoleType = entries.firstOrNull { it.id == id } ?: GBC

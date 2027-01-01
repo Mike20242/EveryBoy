@@ -14,13 +14,21 @@ use jni::sys::{jboolean, jint, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
 /// Active console identifiers shared with Kotlin `ConsoleType`.
-/// 0 = GB (DMG), 1 = GBC, 2 = GBA SP, 3 = GBP (MGB), 4 = SGB, 5 = SGB2
+/// 0 = GB (DMG), 1 = GBC, 2 = GBA SP, 3 = GBP (MGB), 4 = SGB, 5 = SGB2,
+/// 6 = Original GBA (AGB-001), 7 = Game Boy Micro (OXY-001, no GB/GBC compat)
 const CONSOLE_DMG: jint = 0;
 const CONSOLE_GBC: jint = 1;
 const CONSOLE_GBA: jint = 2;
 const CONSOLE_MGB: jint = 3;
 const CONSOLE_SGB: jint = 4;
 const CONSOLE_SGB2: jint = 5;
+const CONSOLE_GBA_OG: jint = 6;
+const CONSOLE_GBA_MICRO: jint = 7;
+
+#[inline]
+fn is_gba_console(id: jint) -> bool {
+    matches!(id, CONSOLE_GBA | CONSOLE_GBA_OG | CONSOLE_GBA_MICRO)
+}
 
 /// First 16 bytes of the official Nintendo logo in GB/GBC cartridge headers (`0x0104..0x0114`).
 const GB_LOGO_PREFIX: [u8; 16] = [
@@ -79,7 +87,7 @@ impl EveryBoyState {
         matches!(
             self.active_console,
             CONSOLE_DMG | CONSOLE_MGB | CONSOLE_GBC | CONSOLE_SGB | CONSOLE_SGB2
-        ) || (self.active_console == CONSOLE_GBA && self.gba_compat_mode)
+        ) || (is_gba_console(self.active_console) && self.gba_compat_mode)
     }
 
     #[inline]
@@ -391,7 +399,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_setActiveConsole<'lo
                 s.gb = None;
                 JNI_FALSE
             }
-            CONSOLE_GBA => {
+            CONSOLE_GBA | CONSOLE_GBA_OG | CONSOLE_GBA_MICRO => {
                 if let Some(bios) = s.active_gba_bios() {
                     if let Ok(mut emu) = GbaEmulator::with_bios(bios) {
                         emu.set_muted(s.muted);
@@ -442,8 +450,14 @@ fn load_rom_bytes_internal<'local>(
                 s.gb = Some(emu);
                 Ok(title)
             }
-            CONSOLE_GBA => {
+            CONSOLE_GBA | CONSOLE_GBA_OG | CONSOLE_GBA_MICRO => {
                 if is_gb_or_gbc_cartridge(&bytes) {
+                    if console_id == CONSOLE_GBA_MICRO {
+                        return Err(
+                            "Game Boy Micro does not support Game Boy or Game Boy Color cartridges."
+                                .to_string(),
+                        );
+                    }
                     let cgb_flag = bytes.get(0x0143).copied().unwrap_or(0);
                     let is_cgb_only = cgb_flag == 0xC0;
 
@@ -515,7 +529,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_isGbaCompatMode<'loc
     _env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jboolean {
-    let compat = with_state(|s| s.active_console == CONSOLE_GBA && s.gba_compat_mode)
+    let compat = with_state(|s| is_gba_console(s.active_console) && s.gba_compat_mode)
         .unwrap_or(false);
     if compat { JNI_TRUE } else { JNI_FALSE }
 }
@@ -526,7 +540,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_isGbaVideoActive<'lo
     _class: JClass<'local>,
 ) -> jboolean {
     let active = with_state(|s| {
-        s.active_console == CONSOLE_GBA
+        is_gba_console(s.active_console)
             && !s.gba_compat_mode
             && s.gba.as_ref().map(|e| e.is_gba_video_rom()).unwrap_or(false)
     })
@@ -540,7 +554,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_isMatrixMapperActive
     _class: JClass<'local>,
 ) -> jboolean {
     let active = with_state(|s| {
-        s.active_console == CONSOLE_GBA
+        is_gba_console(s.active_console)
             && !s.gba_compat_mode
             && s.gba.as_ref().map(|e| e.is_matrix_mapper_active()).unwrap_or(false)
     })
@@ -607,7 +621,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_stepFrameAndCopyArgb
                     | (px[2] as u32)) as i32;
             }
             env.set_int_array_region(&out_pixels, 0, &argb).is_ok()
-        } else if s.active_console == CONSOLE_GBA {
+        } else if is_gba_console(s.active_console) {
             let Some(ref mut gba) = s.gba else {
                 return false;
             };
@@ -675,7 +689,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_setButtonsMask<'loca
     mask: jint,
 ) {
     with_state(|s| {
-        if s.active_console == CONSOLE_GBA && s.gba_compat_mode {
+        if is_gba_console(s.active_console) && s.gba_compat_mode {
             if let Some(ref mut gb) = s.gb {
                 gb.set_buttons_mask(gba_mask_to_gb_mask(mask));
             }
@@ -847,7 +861,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_initGbaProtoBios<'lo
     let slice = bytes[..GBA_BIOS_SIZE].to_vec();
     with_state(|s| {
         s.gba_proto_bios = Some(slice);
-        let should_init = s.active_console == CONSOLE_GBA
+        let should_init = is_gba_console(s.active_console)
             && s.gba_use_proto_bios
             && !s.gba.as_ref().map(|e| e.rom_loaded).unwrap_or(false)
             && !s.gba_compat_mode;
@@ -873,7 +887,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_setGbaUseProtoBios<'
 ) {
     with_state(|s| {
         s.gba_use_proto_bios = use_proto != JNI_FALSE;
-        if s.active_console == CONSOLE_GBA && !s.gba_compat_mode {
+        if is_gba_console(s.active_console) && !s.gba_compat_mode {
             if let Some(bios) = s.active_gba_bios() {
                 if let Some(ref mut gba) = s.gba {
                     let _ = gba.set_bios(bios);
@@ -889,7 +903,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_isPokemonGbaRom<'loc
     _class: JClass<'local>,
 ) -> jboolean {
     let ok = with_state(|s| {
-        s.active_console == CONSOLE_GBA
+        is_gba_console(s.active_console)
             && !s.gba_compat_mode
             && s.gba.as_ref().map(|e| e.is_pokemon_rom()).unwrap_or(false)
     })

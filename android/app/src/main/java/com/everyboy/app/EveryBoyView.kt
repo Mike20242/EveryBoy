@@ -100,6 +100,20 @@ class EveryBoyView @JvmOverloads constructor(
             invalidate()
         }
 
+    var leftInset: Int = 0
+        set(value) {
+            field = value
+            computeLayout(width.toFloat(), height.toFloat())
+            invalidate()
+        }
+
+    var rightInset: Int = 0
+        set(value) {
+            field = value
+            computeLayout(width.toFloat(), height.toFloat())
+            invalidate()
+        }
+
     var romLoaded: Boolean = false
         set(value) {
             field = value
@@ -225,6 +239,8 @@ class EveryBoyView @JvmOverloads constructor(
         BitmapFactory.decodeResource(resources, R.drawable.logo_mgb)
     private val logoGbcBitmap: Bitmap? =
         BitmapFactory.decodeResource(resources, R.drawable.logo_gbc)
+    private val logoGbaBitmap: Bitmap? =
+        BitmapFactory.decodeResource(resources, R.drawable.logo_gba)
     private val logoGbaSpBitmap: Bitmap? =
         BitmapFactory.decodeResource(resources, R.drawable.logo_gba_sp)
     private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -252,7 +268,7 @@ class EveryBoyView @JvmOverloads constructor(
 
     private fun rebuildBitmapForConsole() {
         synchronized(bitmapLock) {
-            if (consoleType == ConsoleType.GBA && compatMode160x144) {
+            if (consoleType.supportsGbGbcCompat && compatMode160x144) {
                 lcdW = 160
                 lcdH = 144
             } else {
@@ -288,22 +304,24 @@ class EveryBoyView @JvmOverloads constructor(
         if (w <= 0f || h <= 0f) return
         val safeTop = topInset.toFloat()
         val safeBottom = bottomInset.toFloat()
+        val safeLeft = leftInset.toFloat()
+        val safeRight = rightInset.toFloat()
 
         // Sleek floating top bar: ‹ Library button | Console badge | ☰ Menu icon button
         val d = resources.displayMetrics.density
-        val barH = 38f * d
+        val barH = if (consoleType.isLandscape) 32f * d else 38f * d
         val barMarginX = 12f * d
-        val barTop = safeTop + 6f * d
-        switcherBarRect.set(barMarginX, barTop, w - barMarginX, barTop + barH)
+        val barTop = safeTop + if (consoleType.isLandscape) 4f * d else 6f * d
+        switcherBarRect.set(safeLeft + barMarginX, barTop, w - safeRight - barMarginX, barTop + barH)
         val iconW = 42f * d
         backBtnRect.set(switcherBarRect.left + 4f * d, switcherBarRect.top + 3f * d, switcherBarRect.left + 4f * d + iconW, switcherBarRect.bottom - 3f * d)
         topMenuBtnRect.set(switcherBarRect.right - 4f * d - iconW, switcherBarRect.top + 3f * d, switcherBarRect.right - 4f * d, switcherBarRect.bottom - 3f * d)
 
-        val bodyTop = switcherBarRect.bottom + 8f * resources.displayMetrics.density
-        val bodyBottom = h - safeBottom - 8f * resources.displayMetrics.density
-        val availH = (bodyBottom - bodyTop).coerceAtLeast(320f)
-        val padX = w * 0.025f
-        shellRect.set(padX, bodyTop, w - padX, bodyTop + availH)
+        val bodyTop = switcherBarRect.bottom + if (consoleType.isLandscape) 5f * d else 8f * d
+        val bodyBottom = h - safeBottom - if (consoleType.isLandscape) 5f * d else 8f * d
+        val availH = (bodyBottom - bodyTop).coerceAtLeast(180f)
+        val padX = if (consoleType.isLandscape) 8f * d else w * 0.025f
+        shellRect.set(safeLeft + padX, bodyTop, w - safeRight - padX, bodyTop + availH)
 
         when (consoleType) {
             ConsoleType.DMG -> computeDmgLayout()
@@ -311,6 +329,8 @@ class EveryBoyView @JvmOverloads constructor(
             ConsoleType.GBC -> computeGbcLayout()
             ConsoleType.SGB, ConsoleType.SGB2 -> computeSgbLayout()
             ConsoleType.GBA -> computeGbaLayout()
+            ConsoleType.GBA_OG -> computeGbaOgLayout()
+            ConsoleType.GBA_MICRO -> computeGbaMicroLayout()
         }
     }
 
@@ -916,6 +936,8 @@ class EveryBoyView @JvmOverloads constructor(
             ConsoleType.SGB -> Color.parseColor("#44474D")
             ConsoleType.SGB2 -> Color.parseColor("#2A394D")
             ConsoleType.GBA -> Color.parseColor("#0D2545")
+            ConsoleType.GBA_OG -> Color.parseColor("#2A2256")
+            ConsoleType.GBA_MICRO -> Color.parseColor("#2B2E35")
         }
         canvas.drawColor(backdrop)
 
@@ -927,6 +949,8 @@ class EveryBoyView @JvmOverloads constructor(
             ConsoleType.GBC -> drawGbcConsole(canvas)
             ConsoleType.SGB, ConsoleType.SGB2 -> drawSgbConsole(canvas)
             ConsoleType.GBA -> drawGbaConsole(canvas)
+            ConsoleType.GBA_OG -> drawGbaOgConsole(canvas)
+            ConsoleType.GBA_MICRO -> drawGbaMicroConsole(canvas)
         }
 
         if (BuildConfig.DEBUG) {
@@ -998,8 +1022,8 @@ class EveryBoyView @JvmOverloads constructor(
         canvas.drawPath(tempPath, strokePaint)
 
         // Center console title pill
-        val label = if (consoleType == ConsoleType.GBA && compatMode160x144) {
-            "GBA SP · GB/GBC MODE"
+        val label = if (consoleType.supportsGbGbcCompat && compatMode160x144) {
+            "${consoleType.shortName} · GB/GBC MODE"
         } else {
             consoleType.fullName.uppercase()
         }
@@ -1843,11 +1867,11 @@ class EveryBoyView @JvmOverloads constructor(
         // 240x160 3:2 LCD screen
         drawLcdCommon(canvas, "#2A3648", "#35445A", "#D8E6F5")
 
-        // Authentic transparent GAME BOY ADVANCE logo beneath LCD (sized to match GBA SP bezel)
+        // Authentic transparent official GAME BOY ADVANCE SP logo beneath LCD
         val gbaBmp = logoGbaSpBitmap
         if (gbaBmp != null) {
             val footerH = (bezelRect.bottom - screenOuterRect.bottom).coerceAtLeast(14f)
-            val maxW = bezelRect.width() * 0.56f
+            val maxW = bezelRect.width() * 0.64f
             val maxH = footerH * 0.30f
             drawBitmapFitCentered(canvas, gbaBmp, bezelRect.centerX(), screenOuterRect.bottom + footerH * 0.50f, maxW, maxH)
         }
@@ -1969,6 +1993,396 @@ class EveryBoyView @JvmOverloads constructor(
         canvas.drawText(label, rect.centerX(), rect.centerY() + textPaint.textSize * 0.35f, textPaint)
     }
 
+    // ==================== 6. ORIGINAL GBA (AGB-001, INDIGO LANDSCAPE) ====================
+
+    private fun computeGbaOgLayout() {
+        val sw = shellRect.width()
+        val sh = shellRect.height()
+
+        // Clamp ergonomic landscape proportions (~2.02:1 max width so it looks authentic on tall phones)
+        val targetW = sw.coerceAtMost(sh * 2.18f)
+        val targetH = sh.coerceAtMost(targetW * 0.56f)
+        val cx = shellRect.centerX()
+        val cy = shellRect.centerY()
+        shellRect.set(cx - targetW / 2f, cy - targetH / 2f, cx + targetW / 2f, cy + targetH / 2f)
+
+        val w = shellRect.width()
+        val h = shellRect.height()
+
+        shellGradient = LinearGradient(
+            shellRect.left, shellRect.top, shellRect.left, shellRect.bottom,
+            intArrayOf(
+                Color.parseColor("#7365C4"),
+                Color.parseColor("#5B4CA8"),
+                Color.parseColor("#473A8C"),
+                Color.parseColor("#382D72")
+            ),
+            floatArrayOf(0f, 0.25f, 0.72f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        // L & R light-gray shoulder triggers along upper curved corners
+        val shW = w * 0.165f
+        val shH = (h * 0.115f).coerceIn(22f, 38f)
+        btnLRect.set(shellRect.left + w * 0.055f, shellRect.top - 2f, shellRect.left + w * 0.055f + shW, shellRect.top + shH)
+        btnRRect.set(shellRect.right - w * 0.055f - shW, shellRect.top - 2f, shellRect.right - w * 0.055f, shellRect.top + shH)
+
+        // Centered curved black glass lens bezel holding 240x160 (3:2) LCD + logo_gba below
+        val bezelW = w * 0.50f
+        val bezelH = h * 0.78f
+        bezelRect.set(cx - bezelW / 2f, shellRect.top + h * 0.125f, cx + bezelW / 2f, shellRect.top + h * 0.125f + bezelH)
+
+        val padX = bezelW * 0.07f
+        val padTop = bezelH * 0.065f
+        val padBot = bezelH * 0.19f
+        val maxLcdW = bezelW - padX * 2f
+        val maxLcdH = bezelH - padTop - padBot
+        val aspect = 240f / 160f
+        val sW: Float
+        val sH: Float
+        if (maxLcdW / maxLcdH > aspect) {
+            sH = maxLcdH; sW = sH * aspect
+        } else {
+            sW = maxLcdW; sH = sW / aspect
+        }
+        screenRect.set(
+            bezelRect.centerX() - sW / 2f,
+            bezelRect.top + padTop + (maxLcdH - sH) / 2f,
+            bezelRect.centerX() + sW / 2f,
+            bezelRect.top + padTop + (maxLcdH - sH) / 2f + sH
+        )
+        screenOuterRect.set(screenRect.left - 3f, screenRect.top - 3f, screenRect.right + 3f, screenRect.bottom + 3f)
+
+        // Left ergonomic wing: D-pad + stacked START (top) / SELECT (bottom)
+        val leftWingCx = (shellRect.left + w * 0.04f + bezelRect.left) / 2f
+        dpadRadius = minOf(bezelRect.left - shellRect.left - w * 0.04f, h) * 0.255f
+        dpadRadius = dpadRadius.coerceIn(32f, 64f)
+        dpadArmHalf = dpadRadius * 0.34f
+        dpadCenter.set(leftWingCx - w * 0.008f, shellRect.top + h * 0.35f)
+
+        ssCircleRadius = (h * 0.042f).coerceIn(10f, 16f)
+        val ssX = leftWingCx + w * 0.025f
+        startCenter.set(ssX, shellRect.top + h * 0.61f)
+        selectCenter.set(ssX, shellRect.top + h * 0.755f)
+
+        // Right ergonomic wing: POWER LED, staggered B / A buttons, 5 horizontal speaker slits
+        val rightWingCx = (bezelRect.right + shellRect.right - w * 0.04f) / 2f
+        powerLedCenter.set(bezelRect.right + (shellRect.right - bezelRect.right) * 0.22f, shellRect.top + h * 0.225f)
+
+        abRadius = (h * 0.072f).coerceIn(18f, 30f)
+        btnBCenter.set(rightWingCx - abRadius * 1.18f, shellRect.top + h * 0.455f)
+        btnACenter.set(rightWingCx + abRadius * 1.24f, shellRect.top + h * 0.385f)
+
+        speakerCenter.set(rightWingCx + w * 0.005f, shellRect.top + h * 0.71f)
+        speakerRadius = (h * 0.14f).coerceIn(28f, 52f)
+    }
+
+    private fun drawGbaOgConsole(canvas: Canvas) {
+        val w = shellRect.width()
+        val h = shellRect.height()
+        val rShell = h * 0.22f
+
+        // Light-gray ergonomic outer side bumper grips (behind main indigo faceplate)
+        val gripW = w * 0.055f
+        val leftGrip = RectF(shellRect.left - gripW * 0.15f, shellRect.top + h * 0.14f, shellRect.left + gripW * 1.25f, shellRect.bottom - h * 0.08f)
+        val rightGrip = RectF(shellRect.right - gripW * 1.25f, shellRect.top + h * 0.14f, shellRect.right + gripW * 0.15f, shellRect.bottom - h * 0.08f)
+        fillPaint.shader = LinearGradient(
+            0f, leftGrip.top, 0f, leftGrip.bottom,
+            intArrayOf(Color.parseColor("#E3E5EA"), Color.parseColor("#C2C6CE"), Color.parseColor("#A5AAB4")),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(leftGrip, h * 0.18f, h * 0.18f, fillPaint)
+        canvas.drawRoundRect(rightGrip, h * 0.18f, h * 0.18f, fillPaint)
+        fillPaint.shader = null
+
+        // Light-gray L & R shoulder buttons peeking above top curved shoulders
+        drawLightGrayTrigger(canvas, btnLRect, "L", (currentMask and (1 shl 9)) != 0)
+        drawLightGrayTrigger(canvas, btnRRect, "R", (currentMask and (1 shl 8)) != 0)
+
+        // Drop shadow under main indigo body
+        fillPaint.color = Color.argb(120, 12, 8, 28)
+        tempRect.set(shellRect.left + 4f, shellRect.top + 8f, shellRect.right + 4f, shellRect.bottom + 8f)
+        canvas.drawRoundRect(tempRect, rShell, rShell, fillPaint)
+
+        // Main Indigo AGB-001 shell
+        fillPaint.shader = shellGradient
+        canvas.drawRoundRect(shellRect, rShell, rShell, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.argb(105, 195, 185, 255)
+        strokePaint.strokeWidth = 2.2f
+        canvas.drawRoundRect(shellRect, rShell, rShell, strokePaint)
+
+        // Top-center subtle recessed "Nintendo" oval emboss
+        val ninW = w * 0.135f
+        val ninH = (h * 0.068f).coerceAtLeast(16f)
+        tempRect.set(shellRect.centerX() - ninW / 2f, shellRect.top + h * 0.032f, shellRect.centerX() + ninW / 2f, shellRect.top + h * 0.032f + ninH)
+        strokePaint.color = Color.argb(75, 255, 255, 255)
+        strokePaint.strokeWidth = 1.2f
+        canvas.drawRoundRect(tempRect, ninH / 2f, ninH / 2f, strokePaint)
+        textPaint.color = Color.argb(135, 210, 205, 245)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = gbUiBoldFont
+        textPaint.textSize = ninH * 0.56f
+        canvas.drawText("Nintendo", tempRect.centerX(), tempRect.centerY() + textPaint.textSize * 0.34f, textPaint)
+
+        // Glossy black curved lens bezel
+        val rBezel = bezelRect.height() * 0.095f
+        fillPaint.shader = LinearGradient(
+            bezelRect.left, bezelRect.top, bezelRect.right, bezelRect.bottom,
+            intArrayOf(Color.parseColor("#23262D"), Color.parseColor("#111318"), Color.parseColor("#0B0C0F")),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(bezelRect, rBezel, rBezel, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.argb(95, 255, 255, 255)
+        strokePaint.strokeWidth = 1.5f
+        canvas.drawRoundRect(bezelRect, rBezel, rBezel, strokePaint)
+
+        // 240x160 3:2 LCD
+        drawLcdCommon(canvas, "#382E6B", "#4B3F8A", "#DED9F6")
+
+        // Official transparent GAME BOY ADVANCE logo beneath LCD (using user-renamed logo_gba.png)
+        val gbaLogo = logoGbaBitmap
+        if (gbaLogo != null) {
+            val footerH = (bezelRect.bottom - screenOuterRect.bottom).coerceAtLeast(16f)
+            drawBitmapFitCentered(
+                canvas,
+                gbaLogo,
+                bezelRect.centerX(),
+                screenOuterRect.bottom + footerH * 0.52f,
+                bezelRect.width() * 0.66f,
+                footerH * 0.48f
+            )
+        }
+
+        // Light-gray D-pad
+        drawDpad(canvas, Color.argb(85, 22, 16, 48), "#E4E6EB", "#A9ADB6", "#6A6E78")
+
+        // Stacked light-gray START (top) & SELECT (bottom) round buttons with embossed labels
+        val startPressed = (currentMask and (1 shl 3)) != 0
+        val selPressed = (currentMask and (1 shl 2)) != 0
+        drawColoredRoundButton(canvas, startCenter.x, startCenter.y, ssCircleRadius, "#E6E8ED", "#A5AAB4", startPressed)
+        drawColoredRoundButton(canvas, selectCenter.x, selectCenter.y, ssCircleRadius, "#E6E8ED", "#A5AAB4", selPressed)
+        textPaint.color = Color.argb(185, 218, 212, 248)
+        textPaint.textAlign = Paint.Align.RIGHT
+        textPaint.typeface = gbUiBoldFont
+        textPaint.textSize = (ssCircleRadius * 0.72f).coerceAtLeast(9.5f)
+        canvas.drawText("START", startCenter.x - ssCircleRadius * 1.45f, startCenter.y + textPaint.textSize * 0.34f, textPaint)
+        canvas.drawText("SELECT", selectCenter.x - ssCircleRadius * 1.45f, selectCenter.y + textPaint.textSize * 0.34f, textPaint)
+
+        // Upper-right POWER LED indicator
+        fillPaint.color = if (biosAvailable) Color.parseColor("#4CE664") else Color.parseColor("#2A2245")
+        canvas.drawCircle(powerLedCenter.x, powerLedCenter.y, (h * 0.017f).coerceAtLeast(4f), fillPaint)
+        textPaint.color = Color.argb(175, 218, 212, 248)
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = (h * 0.032f).coerceAtLeast(9f)
+        canvas.drawText("POWER", powerLedCenter.x + h * 0.032f, powerLedCenter.y + textPaint.textSize * 0.34f, textPaint)
+
+        // Staggered light-gray B & A buttons with embossed letters
+        val bPressed = (currentMask and (1 shl 1)) != 0
+        val aPressed = (currentMask and (1 shl 0)) != 0
+        drawColoredRoundButton(canvas, btnBCenter.x, btnBCenter.y, abRadius, "#E6E8ED", "#A5AAB4", bPressed)
+        drawColoredRoundButton(canvas, btnACenter.x, btnACenter.y, abRadius, "#E6E8ED", "#A5AAB4", aPressed)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.color = Color.argb(145, 72, 74, 86)
+        textPaint.textSize = abRadius * 0.72f
+        canvas.drawText("B", btnBCenter.x, btnBCenter.y + textPaint.textSize * 0.34f, textPaint)
+        canvas.drawText("A", btnACenter.x, btnACenter.y + textPaint.textSize * 0.34f, textPaint)
+
+        // 5 horizontal speaker slits on lower-right wing
+        val slitW = speakerRadius * 1.48f
+        val slitH = (h * 0.015f).coerceAtLeast(3.5f)
+        val slitGap = speakerRadius * 0.24f
+        fillPaint.color = Color.parseColor("#241C4C")
+        for (i in 0..4) {
+            val y = speakerCenter.y + (i - 2) * slitGap
+            tempRect.set(speakerCenter.x - slitW / 2f, y - slitH / 2f, speakerCenter.x + slitW / 2f, y + slitH / 2f)
+            canvas.drawRoundRect(tempRect, slitH / 2f, slitH / 2f, fillPaint)
+        }
+    }
+
+    private fun drawLightGrayTrigger(canvas: Canvas, rect: RectF, label: String, pressed: Boolean) {
+        val r = rect.height() * 0.45f
+        fillPaint.color = if (pressed) Color.parseColor("#FFFFFF") else Color.parseColor("#CFD2D9")
+        canvas.drawRoundRect(rect, r, r, fillPaint)
+        strokePaint.color = if (pressed) Color.parseColor("#9B95C8") else Color.parseColor("#8A8F99")
+        strokePaint.strokeWidth = 1.4f
+        canvas.drawRoundRect(rect, r, r, strokePaint)
+        textPaint.color = Color.parseColor("#4F5360")
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = gbUiBoldFont
+        textPaint.textSize = rect.height() * 0.44f
+        canvas.drawText(label, rect.centerX(), rect.centerY() + textPaint.textSize * 0.34f, textPaint)
+    }
+
+    // ==================== 7. GAME BOY MICRO (OXY-001, SILVER LANDSCAPE) ====================
+
+    private fun computeGbaMicroLayout() {
+        val sw = shellRect.width()
+        val sh = shellRect.height()
+
+        // Signature ultra-sleek rectangular Micro aspect ratio (~2.02:1)
+        val targetW = sw.coerceAtMost(sh * 2.25f)
+        val targetH = sh.coerceAtMost(targetW * 0.50f)
+        val cx = shellRect.centerX()
+        val cy = shellRect.centerY()
+        shellRect.set(cx - targetW / 2f, cy - targetH / 2f, cx + targetW / 2f, cy + targetH / 2f)
+
+        val w = shellRect.width()
+        val h = shellRect.height()
+
+        shellGradient = LinearGradient(
+            shellRect.left, shellRect.top, shellRect.right, shellRect.bottom,
+            intArrayOf(
+                Color.parseColor("#DCDEE3"),
+                Color.parseColor("#B9BDC4"),
+                Color.parseColor("#9FA4AC"),
+                Color.parseColor("#C7CBD2")
+            ),
+            floatArrayOf(0f, 0.32f, 0.70f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        // Slim top L & R triggers
+        val shW = w * 0.145f
+        val shH = (h * 0.105f).coerceIn(20f, 34f)
+        btnLRect.set(shellRect.left + w * 0.045f, shellRect.top - 2f, shellRect.left + w * 0.045f + shW, shellRect.top + shH)
+        btnRRect.set(shellRect.right - w * 0.045f - shW, shellRect.top - 2f, shellRect.right - w * 0.045f, shellRect.top + shH)
+
+        // Clean centered rectangular 240x160 backlit LCD (no logo on faceplate!)
+        val maxLcdW = w * 0.44f
+        val maxLcdH = h * 0.65f
+        val aspect = 240f / 160f
+        val sW: Float
+        val sH: Float
+        if (maxLcdW / maxLcdH > aspect) {
+            sH = maxLcdH; sW = sH * aspect
+        } else {
+            sW = maxLcdW; sH = sW / aspect
+        }
+        screenRect.set(cx - sW / 2f, cy - sH / 2f - h * 0.04f, cx + sW / 2f, cy + sH / 2f - h * 0.04f)
+        screenOuterRect.set(screenRect.left - 3f, screenRect.top - 3f, screenRect.right + 3f, screenRect.bottom + 3f)
+        bezelRect.set(screenOuterRect)
+
+        // Left glossy black D-pad with silver ticks
+        dpadRadius = minOf(screenOuterRect.left - shellRect.left, h) * 0.28f
+        dpadRadius = dpadRadius.coerceIn(30f, 62f)
+        dpadArmHalf = dpadRadius * 0.34f
+        dpadCenter.set((shellRect.left + screenOuterRect.left) / 2f, cy - h * 0.04f)
+
+        // Right glossy black lowercase 'b' (lower-left) & 'a' (upper-right) buttons
+        abRadius = (h * 0.090f).coerceIn(19f, 34f)
+        val rightCx = (screenOuterRect.right + shellRect.right) / 2f
+        btnBCenter.set(rightCx - abRadius * 1.18f, cy + h * 0.02f)
+        btnACenter.set(rightCx + abRadius * 1.24f, cy - h * 0.11f)
+
+        // 3 tiny horizontal speaker slots beneath b/a
+        speakerCenter.set(rightCx + w * 0.01f, shellRect.bottom - h * 0.22f)
+        speakerRadius = (w * 0.04f).coerceIn(14f, 26f)
+
+        // Bottom-edge chrome SELECT & START slim pill buttons
+        val ssW = (w * 0.085f).coerceIn(48f, 76f)
+        val ssH = (h * 0.085f).coerceIn(18f, 28f)
+        val ssGap = ssW * 0.34f
+        val ssY = shellRect.bottom - ssH * 0.62f
+        selectRect.set(cx - ssGap / 2f - ssW, ssY - ssH / 2f, cx - ssGap / 2f, ssY + ssH / 2f)
+        startRect.set(cx + ssGap / 2f, ssY - ssH / 2f, cx + ssGap / 2f + ssW, ssY + ssH / 2f)
+        selectCenter.set(selectRect.centerX(), selectRect.centerY())
+        startCenter.set(startRect.centerX(), startRect.centerY())
+        ssCircleRadius = ssH * 0.72f
+    }
+
+    private fun drawGbaMicroConsole(canvas: Canvas) {
+        val w = shellRect.width()
+        val h = shellRect.height()
+        val rShell = h * 0.11f
+
+        // Subtle brushed metal shoulder buttons
+        drawLightGrayTrigger(canvas, btnLRect, "L", (currentMask and (1 shl 9)) != 0)
+        drawLightGrayTrigger(canvas, btnRRect, "R", (currentMask and (1 shl 8)) != 0)
+
+        // Drop shadow under Micro body
+        fillPaint.color = Color.argb(125, 10, 12, 16)
+        tempRect.set(shellRect.left + 4f, shellRect.top + 8f, shellRect.right + 4f, shellRect.bottom + 8f)
+        canvas.drawRoundRect(tempRect, rShell, rShell, fillPaint)
+
+        // Outer metallic silver aluminum chassis
+        fillPaint.color = Color.parseColor("#8A8F97")
+        canvas.drawRoundRect(shellRect, rShell, rShell, fillPaint)
+        strokePaint.color = Color.parseColor("#545860")
+        strokePaint.strokeWidth = 2f
+        canvas.drawRoundRect(shellRect, rShell, rShell, strokePaint)
+
+        // Removable brushed silver faceplate framed by glossy black groove
+        val fpInset = (h * 0.036f).coerceAtLeast(6f)
+        val fpRect = RectF(shellRect.left + fpInset, shellRect.top + fpInset, shellRect.right - fpInset, shellRect.bottom - fpInset * 1.45f)
+        fillPaint.shader = shellGradient
+        canvas.drawRoundRect(fpRect, rShell * 0.75f, rShell * 0.75f, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.parseColor("#2A2D33")
+        strokePaint.strokeWidth = 2.0f
+        canvas.drawRoundRect(fpRect, rShell * 0.75f, rShell * 0.75f, strokePaint)
+
+        // Clean rectangular backlit 240x160 LCD (no logo)
+        drawLcdCommon(canvas, "#383C44", "#4A4F5A", "#E8ECF2")
+
+        // Glossy black D-pad with crisp white/silver directional dash ticks
+        drawDpad(canvas, Color.argb(110, 20, 22, 26), "#23252A", "#0C0D10", "#D0D4DC")
+
+        // Glossy black round buttons with lowercase white 'b' and 'a'
+        val bPressed = (currentMask and (1 shl 1)) != 0
+        val aPressed = (currentMask and (1 shl 0)) != 0
+        drawColoredRoundButton(canvas, btnBCenter.x, btnBCenter.y, abRadius, "#2A2D33", "#0B0C0E", bPressed)
+        drawColoredRoundButton(canvas, btnACenter.x, btnACenter.y, abRadius, "#2A2D33", "#0B0C0E", aPressed)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = gbUiBoldFont
+        textPaint.color = Color.parseColor("#F0F2F5")
+        textPaint.textSize = abRadius * 0.92f
+        canvas.drawText("b", btnBCenter.x, btnBCenter.y + textPaint.textSize * 0.30f, textPaint)
+        canvas.drawText("a", btnACenter.x, btnACenter.y + textPaint.textSize * 0.30f, textPaint)
+
+        // 3 tiny horizontal speaker slots below buttons
+        val slotW = speakerRadius * 0.56f
+        val slotH = (h * 0.022f).coerceAtLeast(4f)
+        val slotGap = slotW * 1.48f
+        fillPaint.color = Color.parseColor("#181A1E")
+        for (i in -1..1) {
+            val sx = speakerCenter.x + i * slotGap
+            tempRect.set(sx - slotW / 2f, speakerCenter.y - slotH / 2f, sx + slotW / 2f, speakerCenter.y + slotH / 2f)
+            canvas.drawRoundRect(tempRect, slotH / 2f, slotH / 2f, fillPaint)
+        }
+
+        // Bottom-edge chrome SELECT & START pill buttons with subtle backlit LED glow
+        val selPressed = (currentMask and (1 shl 2)) != 0
+        val startPressed = (currentMask and (1 shl 3)) != 0
+        val glowColor = if (biosAvailable) Color.argb(120, 120, 195, 255) else Color.argb(50, 0, 0, 0)
+        for ((rBtn, label, pressed) in listOf(
+            Triple(selectRect, "SELECT", selPressed),
+            Triple(startRect, "START", startPressed)
+        )) {
+            tempRect.set(rBtn.left - 2f, rBtn.top - 2f, rBtn.right + 2f, rBtn.bottom + 2f)
+            fillPaint.color = glowColor
+            canvas.drawRoundRect(tempRect, rBtn.height() * 0.45f, rBtn.height() * 0.45f, fillPaint)
+            fillPaint.shader = LinearGradient(
+                0f, rBtn.top, 0f, rBtn.bottom,
+                intArrayOf(
+                    Color.parseColor(if (pressed) "#FFFFFF" else "#ECEDF0"),
+                    Color.parseColor(if (pressed) "#B8BDC6" else "#9DA3AD")
+                ),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawRoundRect(rBtn, rBtn.height() * 0.38f, rBtn.height() * 0.38f, fillPaint)
+            fillPaint.shader = null
+            strokePaint.color = Color.parseColor("#2E3238")
+            strokePaint.strokeWidth = 1.2f
+            canvas.drawRoundRect(rBtn, rBtn.height() * 0.38f, rBtn.height() * 0.38f, strokePaint)
+            textPaint.color = Color.parseColor("#2B2F36")
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.textSize = rBtn.height() * 0.45f
+            canvas.drawText(label, rBtn.centerX(), rBtn.centerY() + textPaint.textSize * 0.34f, textPaint)
+        }
+    }
+
     // ==================== Shared Drawing Helpers ====================
 
     private fun drawLcdCommon(canvas: Canvas, idleTop: String, idleBot: String, idleText: String) {
@@ -1976,7 +2390,7 @@ class EveryBoyView @JvmOverloads constructor(
         canvas.drawRoundRect(screenOuterRect, 4f, 4f, fillPaint)
 
         if (biosAvailable) {
-            val drawRect = if (consoleType == ConsoleType.GBA && compatMode160x144 && !compatStretchWide) {
+            val drawRect = if (consoleType.supportsGbGbcCompat && compatMode160x144 && !compatStretchWide) {
                 // Authentic GBA SP unstretched 10:9 pillarbox inside 3:2 LCD
                 fillPaint.color = Color.parseColor("#0B0C0E")
                 canvas.drawRect(screenRect, fillPaint)
@@ -2111,7 +2525,7 @@ class EveryBoyView @JvmOverloads constructor(
         fillPaint.color = wellColor
         canvas.drawCircle(cx, cy, r * 1.12f, fillPaint)
 
-        val (right, left, up, down) = if (consoleType == ConsoleType.GBA) {
+        val (right, left, up, down) = if (consoleType.isGbaFamily) {
             listOf(
                 (currentMask and (1 shl 4)) != 0,
                 (currentMask and (1 shl 5)) != 0,
@@ -2328,7 +2742,7 @@ class EveryBoyView @JvmOverloads constructor(
 
     private fun updateButtonsFromPointers(event: MotionEvent, ignoreIndex: Int) {
         var mask = 0
-        val isGba = consoleType == ConsoleType.GBA
+        val isGba = consoleType.isGbaFamily
 
         for (i in 0 until event.pointerCount) {
             if (i == ignoreIndex) continue
@@ -2360,12 +2774,17 @@ class EveryBoyView @JvmOverloads constructor(
             }
 
             if (isGba) {
-                // Circular SELECT / START & L / R shoulders
-                if (hypot(x - selectCenter.x, y - selectCenter.y) <= ssCircleRadius * 1.6f) {
-                    mask = mask or (1 shl 2)
-                }
-                if (hypot(x - startCenter.x, y - startCenter.y) <= ssCircleRadius * 1.6f) {
-                    mask = mask or (1 shl 3)
+                // Circular or pill SELECT / START & L / R shoulders
+                if (consoleType == ConsoleType.GBA_MICRO) {
+                    if (selectRect.insetContains(x, y, 18f)) mask = mask or (1 shl 2)
+                    if (startRect.insetContains(x, y, 18f)) mask = mask or (1 shl 3)
+                } else {
+                    if (hypot(x - selectCenter.x, y - selectCenter.y) <= ssCircleRadius * 1.6f) {
+                        mask = mask or (1 shl 2)
+                    }
+                    if (hypot(x - startCenter.x, y - startCenter.y) <= ssCircleRadius * 1.6f) {
+                        mask = mask or (1 shl 3)
+                    }
                 }
                 if (btnRRect.insetContains(x, y, 16f)) {
                     mask = mask or (1 shl 8)
