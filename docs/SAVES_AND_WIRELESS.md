@@ -6,8 +6,10 @@ EveryBoy stores battery-backed SRAM saves inside app-private storage (`filesDir/
 
 | Console Family | Save Filename Pattern | Shared Across |
 |---|---|---|
-| GB / GBC Family | `gb_<sha256>.sav` | `DMG`, `GBP (MGB)`, `GBC`, `SGB`, `SGB2`, and `GBA SP` GB/GBC compat mode |
-| Native GBA | `gba_<sha256>.sav` | `GBA SP` (`.gba` cartridges) |
+| GB / GBC Family | `gb_<sha256>.sav` | `DMG`, `GBP (MGB)`, `GBC`, `SGB`, `SGB2`, and `GBA` / `GBA SP` GB/GBC compat mode |
+| Native GBA | `gba_<sha256>.sav` | `GBA (AGB-001)`, `GBA SP`, and `Game Boy Micro (OXY-001)` (`.gba` cartridges) |
+
+> **Note:** Matching real hardware, **Game Boy Micro** plays `.gba` cartridges only and rejects `.gb`/`.gbc` ROMs.
 
 Saving a game (such as *Pokémon Yellow*) on one GB-family console and opening the exact same ROM on another GB-family console automatically loads the same `gb_<sha256>.sav` file.
 

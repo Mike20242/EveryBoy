@@ -23,7 +23,6 @@ object ConsoleWikiSheet {
         val id: String,
         val shortName: String,
         val fullName: String,
-        val biosHint: String,
         val subtitle: String,
         val released: String,
         val discontinued: String,
@@ -46,7 +45,6 @@ object ConsoleWikiSheet {
             id = "DMG",
             shortName = "GB",
             fullName = "Game Boy",
-            biosHint = "dmg_rom.bin",
             subtitle = "Dot Matrix Game · 4th Generation Handheld",
             released = "JP Apr 21, 1989 · NA Jul 31, 1989 · EU Sep 28, 1990",
             discontinued = "Mar 23, 2003 (Game Boy line)",
@@ -71,7 +69,6 @@ object ConsoleWikiSheet {
             id = "MGB",
             shortName = "GBP",
             fullName = "Game Boy Pocket",
-            biosHint = "mgb_boot.bin",
             subtitle = "Compact Monochrome Revision",
             released = "JP Jul 21, 1996 · NA Sep 3, 1996 · EU 1996",
             discontinued = "2003 (part of original Game Boy line)",
@@ -87,7 +84,7 @@ object ConsoleWikiSheet {
             history = listOf(
                 "Jul 21, 1996 — Debuted in Japan as a slimmer, lighter revision initially in metallic silver.",
                 "Sep 3, 1996 — Released in North America with a smaller bezel and updated power LED indicator.",
-                "Introduced the revised mgb_boot.bin startup ROM (setting register A = 0xFF at handoff).",
+                "Introduced a revised startup sequence and slimmer internal motherboard layout.",
                 "Apr 14, 1998 — Followed in Japan by the electroluminescent backlit Game Boy Light (MGL-001)."
             ),
             wikiSource = "en.wikipedia.org/wiki/Game_Boy#Game_Boy_Pocket"
@@ -96,7 +93,6 @@ object ConsoleWikiSheet {
             id = "GBL",
             shortName = "GBL",
             fullName = "Game Boy Light",
-            biosHint = "Placeholder (coming soon)",
             subtitle = "Japan-Exclusive Backlit Monochrome Revision",
             released = "JP Apr 14, 1998",
             discontinued = "Early 2000s (Japan only)",
@@ -122,7 +118,6 @@ object ConsoleWikiSheet {
             id = "GBC",
             shortName = "GBC",
             fullName = "Game Boy Color",
-            biosHint = "gbc_bios.bin",
             subtitle = "8-Bit Color Handheld · 5th Generation",
             released = "JP Oct 21, 1998 · NA Nov 18, 1998 · EU Nov 23, 1998",
             discontinued = "Mar 31, 2003",
@@ -138,7 +133,7 @@ object ConsoleWikiSheet {
             history = listOf(
                 "Oct 21, 1998 — Launched in Japan in red, blue, green, yellow, cyan, and atomic purple shells.",
                 "Nov 1998 — Launched in North America (Nov 18) and Europe (Nov 23) as a holiday flagship.",
-                "Supported dual-mode carts (playable on DMG & GBC) and GBC-only carts requiring gbc_bios.bin.",
+                "Supported backward compatibility with monochrome GB carts alongside color-only titles.",
                 "Mar 31, 2003 — Discontinued worldwide following the rise of the Game Boy Advance SP."
             ),
             wikiSource = "en.wikipedia.org/wiki/Game_Boy_Color"
@@ -147,7 +142,6 @@ object ConsoleWikiSheet {
             id = "SGB",
             shortName = "SGB",
             fullName = "Super Game Boy",
-            biosHint = "sgb_boot.bin",
             subtitle = "SNES Game Boy Cartridge Peripheral",
             released = "JP Jun 14, 1994 · NA Jun 1994 · EU Sep 1994",
             discontinued = "Late 1990s (replaced by SGB2 in Japan)",
@@ -172,7 +166,6 @@ object ConsoleWikiSheet {
             id = "SGB2",
             shortName = "SGB2",
             fullName = "Super Game Boy 2",
-            biosHint = "sgb2_boot.bin",
             subtitle = "Japan-Exclusive Revised SNES Peripheral",
             released = "JP Jan 30, 1998",
             discontinued = "Late 1990s / early 2000s",
@@ -189,7 +182,7 @@ object ConsoleWikiSheet {
                 "Jan 30, 1998 — Released exclusively in Japan alongside a dedicated translucent blue casing.",
                 "Added an independent crystal oscillator, fixing the original SGB's ~2.4% speed discrepancy.",
                 "Added a Game Boy Link Cable port enabling direct Pokémon trading and battles with handhelds.",
-                "Shipped with updated boot ROM (sgb2_boot.bin, A = 0xFF) and a distinct default border."
+                "Featured an updated default border and translucent blue hardware casing."
             ),
             wikiSource = "en.wikipedia.org/wiki/Super_Game_Boy#Super_Game_Boy_2"
         ),
@@ -197,7 +190,6 @@ object ConsoleWikiSheet {
             id = "GBA_OG",
             shortName = "GBA",
             fullName = "Game Boy Advance",
-            biosHint = "gba_bios.bin",
             subtitle = "32-Bit Landscape Handheld · 6th Generation",
             released = "JP Mar 21, 2001 · NA Jun 11, 2001 · EU Jun 22, 2001",
             discontinued = "2008 / 2010 (global GBA line)",
@@ -223,7 +215,6 @@ object ConsoleWikiSheet {
             id = "GBA_SP",
             shortName = "GBA SP",
             fullName = "Game Boy Advance SP",
-            biosHint = "gba_bios.bin",
             subtitle = "32-Bit Clamshell / Illuminated Revision",
             released = "JP Feb 14, 2003 · NA Mar 23, 2003 · EU Mar 28, 2003",
             discontinued = "2010 (global GBA line)",
@@ -248,7 +239,6 @@ object ConsoleWikiSheet {
             id = "GBA_MICRO",
             shortName = "Micro",
             fullName = "Game Boy Micro",
-            biosHint = "gba_bios.bin (GBA only · no GB/GBC)",
             subtitle = "Ultra-Compact 32-Bit Revision · No GB/GBC Support",
             released = "JP Sep 13, 2005 · NA Sep 19, 2005 · EU Nov 4, 2005",
             discontinued = "2007 / 2008",
@@ -380,7 +370,6 @@ object ConsoleWikiSheet {
         addSpec("Audio", entry.audio)
         addSpec("Power", entry.power)
         addSpec("Units sold", entry.sales)
-        addSpec("BIOS file", entry.biosHint)
         body.addView(specBox)
 
         val summaryTitle = TextView(context).apply {
