@@ -1,12 +1,16 @@
 package com.everyboy.app
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.text.InputType
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -19,8 +23,13 @@ import java.security.MessageDigest
 
 class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
 
+    companion object {
+        const val EXTRA_CONSOLE_ID = "extra_console_id"
+    }
+
     private lateinit var everyBoyView: EveryBoyView
     private val audioPlayer = AudioPlayer()
+    private var multicastLock: WifiManager.MulticastLock? = null
 
     @Volatile
     private var emuRunning = false
@@ -55,6 +64,14 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         }
     }
 
+    private val importBatteryLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            importBatteryFromUri(uri)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -72,8 +89,9 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         enableImmersiveFullscreen()
         BiosManager.syncAllToNative(this)
 
-        val savedId = prefs.getInt("last_console", ConsoleType.GBC.id)
-        activeConsole = BiosManager.bestInitialConsole(this, ConsoleType.fromId(savedId))
+        val requestedId = intent.getIntExtra(EXTRA_CONSOLE_ID, prefs.getInt("last_console", ConsoleType.GBC.id))
+        activeConsole = BiosManager.bestInitialConsole(this, ConsoleType.fromId(requestedId))
+        prefs.edit().putInt("last_console", activeConsole.id).apply()
         EveryBoyNative.setActiveConsole(activeConsole.id)
 
         colorCorrection = prefs.getBoolean("color_correction", true)
@@ -159,6 +177,8 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         super.onDestroy()
         stopEmuLoop()
         saveBatteryRamIfNeeded()
+        EveryBoyNative.wirelessDisconnect()
+        releaseMulticastLock()
         audioPlayer.release()
     }
 
@@ -318,7 +338,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                 ) {
                     Toast.makeText(
                         this,
-                        "Import cgb_boot.bin, dmg_rom.bin, or mgb_boot.bin for GBA SP GB/GBC compatibility.",
+                        "Import gbc_bios.bin, dmg_rom.bin, or mgb_boot.bin for GBA SP GB/GBC compatibility.",
                         Toast.LENGTH_LONG
                     ).show()
                     startActivity(Intent(this, BiosImportActivity::class.java))
@@ -484,8 +504,140 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         EveryBoyNative.setButtonsMask(mask)
     }
 
-    override fun onConsoleSelected(console: ConsoleType) {
-        switchConsole(console)
+    private fun importBatteryFromUri(uri: Uri) {
+        if (!everyBoyView.romLoaded || !EveryBoyNative.hasBattery() || currentRomKey == null) {
+            Toast.makeText(this, "Load a cartridge with battery save support first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalArgumentException("Could not read save file.")
+            if (bytes.isEmpty() || bytes.size > 1024 * 1024) {
+                throw IllegalArgumentException("Invalid battery save size (${bytes.size} bytes).")
+            }
+            stopEmuLoop()
+            val target = saveFileForCurrentRom()
+                ?: throw IllegalStateException("No active save target.")
+            target.writeBytes(bytes)
+            EveryBoyNative.reset()
+            if (activeConsole.isSgb) {
+                EveryBoyNative.setSgbBuiltinPalette(sgbPaletteIdx)
+            }
+            EveryBoyNative.loadRam(bytes)
+            startEmuLoop()
+            Toast.makeText(this, "Battery save imported (${bytes.size} bytes).", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, e.message ?: "Failed to import battery save.", Toast.LENGTH_LONG).show()
+            if (everyBoyView.biosAvailable) startEmuLoop()
+        }
+    }
+
+    private fun acquireMulticastLock() {
+        if (multicastLock?.isHeld == true) return
+        try {
+            val wm = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager ?: return
+            multicastLock = wm.createMulticastLock("everyboy_rfu").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseMulticastLock() {
+        try {
+            multicastLock?.release()
+        } catch (_: Exception) {
+        }
+        multicastLock = null
+    }
+
+    private fun showWirelessDialog() {
+        val status = EveryBoyNative.wirelessStatus()
+        val items = mutableListOf(
+            "Host Wireless Room (Wi-Fi / Hotspot)",
+            "Scan Nearby Rooms",
+            "Join by IP Address"
+        )
+        if (status != "OFF") {
+            items += "Disconnect Wireless"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Pokémon Wireless Link ($status)")
+            .setItems(items.toTypedArray()) { _, which ->
+                when (items[which]) {
+                    "Host Wireless Room (Wi-Fi / Hotspot)" -> {
+                        acquireMulticastLock()
+                        val res = EveryBoyNative.wirelessHost()
+                        Toast.makeText(
+                            this,
+                            if (res == "OK") "Hosting on UDP 55110 — enter Union Room / Direct Corner!" else res.removePrefix("ERR:"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    "Scan Nearby Rooms" -> {
+                        acquireMulticastLock()
+                        val res = EveryBoyNative.wirelessScan()
+                        if (res != "OK") {
+                            Toast.makeText(this, res.removePrefix("ERR:"), Toast.LENGTH_LONG).show()
+                        } else {
+                            everyBoyView.postDelayed({
+                                val csv = EveryBoyNative.wirelessPeersCsv()
+                                val peers = csv.split(',').filter { it.isNotBlank() }
+                                if (peers.isEmpty()) {
+                                    Toast.makeText(this, "No hosts found yet. Make sure both phones share Wi-Fi/hotspot or use Join by IP.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    AlertDialog.Builder(this)
+                                        .setTitle("Nearby Wireless Rooms")
+                                        .setItems(peers.toTypedArray()) { _, idx ->
+                                            val cRes = EveryBoyNative.wirelessConnect(peers[idx])
+                                            Toast.makeText(this, if (cRes == "OK") "Connecting to ${peers[idx]}…" else cRes.removePrefix("ERR:"), Toast.LENGTH_SHORT).show()
+                                        }
+                                        .setNegativeButton("Cancel", null)
+                                        .show()
+                                }
+                            }, 1600L)
+                        }
+                    }
+                    "Join by IP Address" -> {
+                        val input = EditText(this).apply {
+                            hint = "192.168.1.42"
+                            inputType = InputType.TYPE_CLASS_TEXT
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("Enter Host IP Address")
+                            .setView(input)
+                            .setPositiveButton("Connect") { _, _ ->
+                                val ip = input.text.toString().trim()
+                                if (ip.isNotEmpty()) {
+                                    acquireMulticastLock()
+                                    val cRes = EveryBoyNative.wirelessConnect(ip)
+                                    Toast.makeText(this, if (cRes == "OK") "Connecting to $ip…" else cRes.removePrefix("ERR:"), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                    "Disconnect Wireless" -> {
+                        EveryBoyNative.wirelessDisconnect()
+                        releaseMulticastLock()
+                        Toast.makeText(this, "Wireless disconnected.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    override fun onBackTapped() {
+        stopEmuLoop()
+        saveBatteryRamIfNeeded()
+        EveryBoyNative.wirelessDisconnect()
+        releaseMulticastLock()
+        startActivity(Intent(this, LibraryActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        })
+        finish()
     }
 
     override fun onScreenTapped() {
@@ -550,6 +702,39 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                     everyBoyView.compatStretchWide = !everyBoyView.compatStretchWide
                 }
             }
+            if (everyBoyView.romLoaded && EveryBoyNative.isPokemonGbaRom() && !everyBoyView.compatMode160x144) {
+                val wStatus = EveryBoyNative.wirelessStatus()
+                actions += ModernMenuSheet.MenuAction(
+                    icon = "📡",
+                    title = "Pokémon Wireless Link",
+                    subtitle = when {
+                        wStatus.startsWith("HOST_LINKED") || wStatus.startsWith("CLIENT_LINKED") -> wStatus
+                        wStatus == "HOST_WAITING" -> "Hosting room on Wi-Fi / Hotspot (UDP 55110)"
+                        else -> "Battle & trade with another EveryBoy device on Wi-Fi/hotspot"
+                    },
+                    badge = if (wStatus == "OFF") "AGB-015" else "LINKED",
+                    badgeAccent = if (wStatus == "OFF") Color.parseColor("#2475CF") else Color.parseColor("#3DDC84")
+                ) {
+                    showWirelessDialog()
+                }
+            }
+            if (!everyBoyView.compatMode160x144 && BiosManager.isInstalled(this, BiosManager.Slot.GBA_PROTO)) {
+                val useProto = prefs.getBoolean("gba_use_proto_bios", false)
+                actions += ModernMenuSheet.MenuAction(
+                    icon = "🧪",
+                    title = "GBA Prototype BIOS",
+                    subtitle = if (useProto) "Using gba_proto_bios.gba" else "Using retail gba_bios.bin",
+                    toggleState = useProto
+                ) {
+                    val next = !useProto
+                    prefs.edit().putBoolean("gba_use_proto_bios", next).apply()
+                    stopEmuLoop()
+                    saveBatteryRamIfNeeded()
+                    EveryBoyNative.setGbaUseProtoBios(next)
+                    if (everyBoyView.romLoaded) loadBatteryRamIfExists()
+                    startEmuLoop()
+                }
+            }
             if (everyBoyView.romLoaded && EveryBoyNative.isGbaVideoActive()) {
                 val matrix = EveryBoyNative.isMatrixMapperActive()
                 actions += ModernMenuSheet.MenuAction(
@@ -570,6 +755,16 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                         Toast.LENGTH_SHORT
                     ).show()
                 }
+            }
+        }
+
+        if (everyBoyView.romLoaded && EveryBoyNative.hasBattery()) {
+            actions += ModernMenuSheet.MenuAction(
+                icon = "💾",
+                title = "Import Battery (.sav)",
+                subtitle = "Override current ROM save data with a .sav file"
+            ) {
+                importBatteryLauncher.launch(arrayOf("*/*"))
             }
         }
 

@@ -204,7 +204,8 @@ class BiosImportActivity : AppCompatActivity() {
             BiosManager.Slot.GBC to "#9D76D6",
             BiosManager.Slot.SGB to "#7F6CC4",
             BiosManager.Slot.SGB2 to "#4A90E2",
-            BiosManager.Slot.GBA to "#E03A49"
+            BiosManager.Slot.GBA to "#2475CF",
+            BiosManager.Slot.GBA_PROTO to "#5B9CE6"
         )
 
         for (slot in BiosManager.Slot.entries) {

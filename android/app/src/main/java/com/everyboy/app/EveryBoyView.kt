@@ -39,7 +39,7 @@ class EveryBoyView @JvmOverloads constructor(
         fun onButtonsChanged(mask: Int)
         fun onScreenTapped()
         fun onMenuTapped()
-        fun onConsoleSelected(console: ConsoleType)
+        fun onBackTapped()
     }
 
     var callbacks: Callbacks? = null
@@ -159,10 +159,12 @@ class EveryBoyView @JvmOverloads constructor(
 
     private var currentMask: Int = 0
     private var pressedMenu: Boolean = false
+    private var pressedBack: Boolean = false
 
-    // Top console switcher pills (GB | GBP | GBC | SGB | SGB2 | GBA)
+    // Sleek top navigation bar (‹ Library | Console Badge | ☰ Menu)
     private val switcherBarRect = RectF()
-    private val switcherTabRects = Array(ConsoleType.entries.size) { RectF() }
+    private val backBtnRect = RectF()
+    private val topMenuBtnRect = RectF()
 
     // Shared layout geometry
     private val shellRect = RectF()
@@ -287,26 +289,15 @@ class EveryBoyView @JvmOverloads constructor(
         val safeTop = topInset.toFloat()
         val safeBottom = bottomInset.toFloat()
 
-        // Compact floating console switcher bar above the handheld body
-        val tabCount = ConsoleType.entries.size
-        val switchH = 34f * resources.displayMetrics.density
-        val switchW = min(w * 0.94f, 380f * resources.displayMetrics.density)
-        val switchTop = safeTop + 6f * resources.displayMetrics.density
-        switcherBarRect.set(
-            w / 2f - switchW / 2f,
-            switchTop,
-            w / 2f + switchW / 2f,
-            switchTop + switchH
-        )
-        val tabW = switchW / tabCount
-        for (i in 0 until tabCount) {
-            switcherTabRects[i].set(
-                switcherBarRect.left + i * tabW + 2f,
-                switcherBarRect.top + 3f,
-                switcherBarRect.left + (i + 1) * tabW - 2f,
-                switcherBarRect.bottom - 3f
-            )
-        }
+        // Sleek floating top bar: ‹ Library button | Console badge | ☰ Menu icon button
+        val d = resources.displayMetrics.density
+        val barH = 38f * d
+        val barMarginX = 12f * d
+        val barTop = safeTop + 6f * d
+        switcherBarRect.set(barMarginX, barTop, w - barMarginX, barTop + barH)
+        val iconW = 42f * d
+        backBtnRect.set(switcherBarRect.left + 4f * d, switcherBarRect.top + 3f * d, switcherBarRect.left + 4f * d + iconW, switcherBarRect.bottom - 3f * d)
+        topMenuBtnRect.set(switcherBarRect.right - 4f * d - iconW, switcherBarRect.top + 3f * d, switcherBarRect.right - 4f * d, switcherBarRect.bottom - 3f * d)
 
         val bodyTop = switcherBarRect.bottom + 8f * resources.displayMetrics.density
         val bodyBottom = h - safeBottom - 8f * resources.displayMetrics.density
@@ -980,44 +971,61 @@ class EveryBoyView @JvmOverloads constructor(
     }
 
     private fun drawConsoleSwitcher(canvas: Canvas) {
+        val d = resources.displayMetrics.density
         val r = switcherBarRect.height() / 2f
-        fillPaint.color = Color.argb(120, 14, 12, 18)
+        fillPaint.color = Color.argb(145, 14, 14, 20)
         canvas.drawRoundRect(switcherBarRect, r, r, fillPaint)
-        strokePaint.color = Color.argb(75, 255, 255, 255)
-        strokePaint.strokeWidth = 1.5f
+        strokePaint.color = Color.argb(72, 255, 255, 255)
+        strokePaint.strokeWidth = 1.4f
         canvas.drawRoundRect(switcherBarRect, r, r, strokePaint)
 
-        val entries = ConsoleType.entries
-        for (i in entries.indices) {
-            val c = entries[i]
-            val rect = switcherTabRects[i]
-            val selected = c == consoleType
-            if (selected) {
-                fillPaint.color = when (c) {
-                    ConsoleType.DMG -> Color.parseColor("#9BBC0F")
-                    ConsoleType.MGB -> Color.parseColor("#C7C9CC")
-                    ConsoleType.GBC -> Color.parseColor("#8F6EC2")
-                    ConsoleType.SGB -> Color.parseColor("#7F6CC4")
-                    ConsoleType.SGB2 -> Color.parseColor("#4A90E2")
-                    ConsoleType.GBA -> Color.parseColor("#2475CF")
-                }
-                canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fillPaint)
-            }
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textPaint.textSize = rect.height() * 0.37f
-            textPaint.color = when {
-                selected && (c == ConsoleType.DMG || c == ConsoleType.MGB) -> Color.parseColor("#182210")
-                selected -> Color.WHITE
-                else -> Color.argb(195, 235, 232, 240)
-            }
-            canvas.drawText(
-                c.shortName,
-                rect.centerX(),
-                rect.centerY() + textPaint.textSize * 0.36f,
-                textPaint
-            )
+        // Left ‹ Library button
+        if (pressedBack) {
+            fillPaint.color = Color.argb(95, 255, 255, 255)
+            canvas.drawRoundRect(backBtnRect, backBtnRect.height() / 2f, backBtnRect.height() / 2f, fillPaint)
         }
+        strokePaint.color = Color.WHITE
+        strokePaint.strokeWidth = 2.4f * d
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeJoin = Paint.Join.ROUND
+        val bx = backBtnRect.centerX() + 2f * d
+        val by = backBtnRect.centerY()
+        val ch = 6f * d
+        tempPath.reset()
+        tempPath.moveTo(bx + ch * 0.55f, by - ch)
+        tempPath.lineTo(bx - ch * 0.55f, by)
+        tempPath.lineTo(bx + ch * 0.55f, by + ch)
+        canvas.drawPath(tempPath, strokePaint)
+
+        // Center console title pill
+        val label = if (consoleType == ConsoleType.GBA && compatMode160x144) {
+            "GBA SP · GB/GBC MODE"
+        } else {
+            consoleType.fullName.uppercase()
+        }
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = gbUiBoldFont
+        textPaint.letterSpacing = 0.08f
+        textPaint.textSize = 12f * d
+        textPaint.color = Color.argb(235, 240, 242, 248)
+        canvas.drawText(label, switcherBarRect.centerX(), switcherBarRect.centerY() + textPaint.textSize * 0.35f, textPaint)
+        textPaint.letterSpacing = 0f
+
+        // Right ☰ Menu icon button
+        if (pressedMenu) {
+            fillPaint.color = Color.argb(95, 255, 255, 255)
+            canvas.drawRoundRect(topMenuBtnRect, topMenuBtnRect.height() / 2f, topMenuBtnRect.height() / 2f, fillPaint)
+        }
+        strokePaint.color = Color.WHITE
+        strokePaint.strokeWidth = 2.2f * d
+        val mx1 = topMenuBtnRect.centerX() - 8f * d
+        val mx2 = topMenuBtnRect.centerX() + 8f * d
+        for (k in -1..1) {
+            val my = topMenuBtnRect.centerY() + k * 5.2f * d
+            canvas.drawLine(mx1, my, mx2, my, strokePaint)
+        }
+        strokePaint.strokeCap = Paint.Cap.BUTT
+        strokePaint.strokeJoin = Paint.Join.MITER
     }
 
     // ==================== 1. ORIGINAL GAME BOY (DMG) ====================
@@ -1152,7 +1160,7 @@ class EveryBoyView @JvmOverloads constructor(
         if (dmgBmp != null) {
             val targetH = (sw * 0.052f).coerceAtLeast(16f)
             val targetW = targetH * dmgBmp.width.toFloat() / dmgBmp.height.toFloat()
-            val maxW = (menuPillRect.left - bezelRect.left - ninW - sw * 0.06f).coerceAtLeast(targetW * 0.5f)
+            val maxW = (bezelRect.width() - ninW - sw * 0.08f).coerceAtLeast(targetW * 0.5f)
             val drawW = targetW.coerceAtMost(maxW)
             val drawH = drawW * dmgBmp.height.toFloat() / dmgBmp.width.toFloat()
             val left = bezelRect.left + ninW
@@ -1171,8 +1179,7 @@ class EveryBoyView @JvmOverloads constructor(
         textPaint.textSize = (sw * 0.019f).coerceAtLeast(7f)
         canvas.drawText("TM", tmX, logoY, textPaint)
 
-        // Menu pill (subtle grey embossed)
-        drawSimpleMenuPill(canvas, Color.parseColor("#B6B4AC"), Color.parseColor("#1D2E76"), pressedMenu)
+        // (MENU button moved cleanly to the top navigation bar ☰ icon)
 
         // Navy-black D-Pad
         drawDpad(canvas, Color.argb(40, 60, 60, 60), "#25293A", "#151722", "#8E96B8")
@@ -1305,7 +1312,7 @@ class EveryBoyView @JvmOverloads constructor(
         textPaint.textSize = ninH * 0.56f
         canvas.drawText("Nintendo", tempRect.centerX(), tempRect.centerY() + textPaint.textSize * 0.35f, textPaint)
 
-        drawSimpleMenuPill(canvas, Color.argb(175, 86, 88, 92), Color.WHITE, pressedMenu)
+        // (MENU button moved cleanly to the top navigation bar ☰ icon)
 
         // Matte black D-pad + 4 tiny embossed silver directional dots (from reference photo)
         drawDpad(canvas, Color.argb(85, 65, 65, 62), "#2B2D30", "#17181A", "#4A4D52")
@@ -1472,25 +1479,24 @@ class EveryBoyView @JvmOverloads constructor(
         strokePaint.strokeWidth = 1.2f
         canvas.drawRoundRect(tvGrooveRect, gR, gR, strokePaint)
 
-        // Left glossy dome button = MENU (CH CALL)
-        val menuPressOff = if (pressedMenu) 1.8f else 0f
+        // Left glossy dome button (aesthetic Pocketvision CH CALL hardware detail)
         fillPaint.shader = RadialGradient(
             menuBtnCenter.x - menuBtnRadius * 0.3f,
-            menuBtnCenter.y - menuBtnRadius * 0.3f + menuPressOff,
+            menuBtnCenter.y - menuBtnRadius * 0.3f,
             menuBtnRadius * 1.4f,
             intArrayOf(
-                Color.parseColor(if (pressedMenu) "#3A3E46" else "#565A62"),
+                Color.parseColor("#565A62"),
                 Color.parseColor("#14161A"),
                 Color.parseColor("#08090B")
             ),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y + menuPressOff, menuBtnRadius, fillPaint)
+        canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y, menuBtnRadius, fillPaint)
         fillPaint.shader = null
-        strokePaint.color = Color.argb(if (pressedMenu) 140 else 65, 255, 255, 255)
+        strokePaint.color = Color.argb(65, 255, 255, 255)
         strokePaint.strokeWidth = 1.2f
-        canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y + menuPressOff, menuBtnRadius, strokePaint)
+        canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y, menuBtnRadius, strokePaint)
 
         // Dual-segment TUNING rocker bar = SELECT (left) & START (right)
         drawTvRockerHalf(canvas, selectRect, "SELECT", (currentMask and 0x40) != 0)
@@ -1714,8 +1720,7 @@ class EveryBoyView @JvmOverloads constructor(
         // LCD
         drawLcdCommon(canvas, "#B6BEB0", "#C2C9BC", "#232C24")
 
-        // Controls
-        drawSimpleMenuPill(canvas, Color.argb(50, 232, 220, 250), Color.argb(190, 46, 30, 70), pressedMenu)
+        // Controls (MENU button moved cleanly to the top navigation bar ☰ icon)
         drawDpad(canvas, Color.argb(65, 42, 28, 64), "#353841", "#1B1D22", "#D6C6EE")
         drawColoredRoundButton(canvas, btnBCenter.x, btnBCenter.y, abRadius, "#484B55", "#181A1F", (currentMask and 0x20) != 0)
         drawColoredRoundButton(canvas, btnACenter.x, btnACenter.y, abRadius, "#484B55", "#181A1F", (currentMask and 0x10) != 0)
@@ -1868,7 +1873,7 @@ class EveryBoyView @JvmOverloads constructor(
         )
         canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y, dishR, fillPaint)
         fillPaint.shader = null
-        drawColoredRoundButton(canvas, menuBtnCenter.x, menuBtnCenter.y, menuBtnRadius, "#3A8EE6", "#1654A4", pressedMenu)
+        drawColoredRoundButton(canvas, menuBtnCenter.x, menuBtnCenter.y, menuBtnRadius, "#3A8EE6", "#1654A4", false)
 
         // Machined circular dish + anodized blue CNC D-pad
         val dpadDishR = dpadRadius * 1.30f
@@ -2239,19 +2244,16 @@ class EveryBoyView @JvmOverloads constructor(
                 val x = event.getX(idx)
                 val y = event.getY(idx)
 
-                // Top console switcher bar
-                if (switcherBarRect.insetContains(x, y, 6f)) {
-                    for (i in switcherTabRects.indices) {
-                        if (switcherTabRects[i].insetContains(x, y, 4f)) {
-                            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                            callbacks?.onConsoleSelected(ConsoleType.entries[i])
-                            return true
-                        }
-                    }
+                // Top bar ‹ Back to Library button
+                if (backBtnRect.insetContains(x, y, 10f)) {
+                    pressedBack = true
+                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    invalidate()
+                    return true
                 }
 
-                // Menu pill / SP center button
-                if (menuPillRect.insetContains(x, y, 16f)) {
+                // Top bar ☰ Menu icon button
+                if (topMenuBtnRect.insetContains(x, y, 10f)) {
                     pressedMenu = true
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     invalidate()
@@ -2269,8 +2271,15 @@ class EveryBoyView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (pressedBack) {
+                    if (!backBtnRect.insetContains(event.getX(0), event.getY(0), 20f)) {
+                        pressedBack = false
+                        invalidate()
+                    }
+                    return true
+                }
                 if (pressedMenu) {
-                    if (!menuPillRect.insetContains(event.getX(0), event.getY(0), 28f)) {
+                    if (!topMenuBtnRect.insetContains(event.getX(0), event.getY(0), 20f)) {
                         pressedMenu = false
                         invalidate()
                     }
@@ -2280,10 +2289,18 @@ class EveryBoyView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                if (pressedBack) {
+                    pressedBack = false
+                    invalidate()
+                    if (backBtnRect.insetContains(event.getX(0), event.getY(0), 20f)) {
+                        callbacks?.onBackTapped()
+                    }
+                    return true
+                }
                 if (pressedMenu) {
                     pressedMenu = false
                     invalidate()
-                    if (menuPillRect.insetContains(event.getX(0), event.getY(0), 28f)) {
+                    if (topMenuBtnRect.insetContains(event.getX(0), event.getY(0), 20f)) {
                         callbacks?.onMenuTapped()
                     }
                     return true
@@ -2296,6 +2313,7 @@ class EveryBoyView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                pressedBack = false
                 pressedMenu = false
                 setButtonsMask(0)
                 return true

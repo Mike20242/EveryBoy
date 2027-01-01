@@ -34,7 +34,7 @@ enum class ConsoleType(
         romExtHint = ".GBC / .GB ROM",
         screenWidth = 160,
         screenHeight = 144,
-        biosFileName = "cgb_boot.bin"
+        biosFileName = "gbc_bios.bin"
     ),
     SGB(
         id = 4,

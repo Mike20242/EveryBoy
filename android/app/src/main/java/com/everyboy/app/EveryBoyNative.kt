@@ -11,6 +11,7 @@ object EveryBoyNative {
     external fun validateSgb2Bios(biosBytes: ByteArray): Boolean
     external fun validateCgbBios(biosBytes: ByteArray): Boolean
     external fun validateGbaBios(biosBytes: ByteArray): Boolean
+    external fun validateGbaProtoBios(biosBytes: ByteArray): Boolean
 
     external fun initDmgBios(biosBytes: ByteArray): Boolean
     external fun initMgbBios(biosBytes: ByteArray): Boolean
@@ -18,6 +19,8 @@ object EveryBoyNative {
     external fun initSgb2Bios(biosBytes: ByteArray): Boolean
     external fun initCgbBios(biosBytes: ByteArray): Boolean
     external fun initGbaBios(biosBytes: ByteArray): Boolean
+    external fun initGbaProtoBios(biosBytes: ByteArray): Boolean
+    external fun setGbaUseProtoBios(useProto: Boolean)
 
     external fun setActiveConsole(consoleId: Int): Boolean
     external fun loadRom(consoleId: Int, romBytes: ByteArray): String
@@ -25,6 +28,13 @@ object EveryBoyNative {
     external fun isGbaCompatMode(): Boolean
     external fun isGbaVideoActive(): Boolean
     external fun isMatrixMapperActive(): Boolean
+    external fun isPokemonGbaRom(): Boolean
+    external fun wirelessHost(): String
+    external fun wirelessScan(): String
+    external fun wirelessPeersCsv(): String
+    external fun wirelessConnect(ip: String): String
+    external fun wirelessDisconnect()
+    external fun wirelessStatus(): String
     external fun sgbBootFrame(): Int
     external fun sgbHasCustomBorder(): Boolean
     external fun setSgbBuiltinPalette(paletteIdx: Int)

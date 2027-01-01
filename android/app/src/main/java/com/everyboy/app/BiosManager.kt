@@ -15,6 +15,7 @@ object BiosManager {
         val sizeSpec: String,
         val description: String,
         val requiredSize: Int,
+        val maxSize: Int = requiredSize,
         val optional: Boolean = false
     ) {
         DMG(
@@ -33,7 +34,7 @@ object BiosManager {
             optional = true
         ),
         GBC(
-            fileName = "cgb_boot.bin",
+            fileName = "gbc_bios.bin",
             displayTitle = "Game Boy Color (GBC)",
             sizeSpec = "2,304 bytes (2.25 KB)",
             description = "Game Boy Color boot ROM (color logo, palettes, DMG-compat mode).",
@@ -59,16 +60,39 @@ object BiosManager {
             fileName = "gba_bios.bin",
             displayTitle = "Game Boy Advance (GBA)",
             sizeSpec = "16,384 bytes (16 KB)",
-            description = "GBA system BIOS (ARM exception vectors, SWI math/decompression & experimental GBA Video).",
+            description = "Retail GBA system BIOS (ARM exception vectors, SWI routines & GBA Video).",
             requiredSize = 16384
+        ),
+        GBA_PROTO(
+            fileName = "gba_proto_bios.gba",
+            displayTitle = "GBA Prototype BIOS (Optional)",
+            sizeSpec = "16 KB – 256 KB (.gba)",
+            description = "Prototype GBA BIOS ROM image (selectable in GBA menu when imported).",
+            requiredSize = 16384,
+            maxSize = 256 * 1024,
+            optional = true
         )
+    }
+
+    /** Transparently migrates legacy `cgb_boot.bin` to `gbc_bios.bin` if already imported on device. */
+    fun migrateLegacyGbcBios(context: Context) {
+        val oldFile = File(context.filesDir, "cgb_boot.bin")
+        val newFile = fileFor(context, Slot.GBC)
+        if (oldFile.exists() && !newFile.exists() && oldFile.length() == 2304L) {
+            try {
+                oldFile.copyTo(newFile, overwrite = false)
+                oldFile.delete()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun fileFor(context: Context, slot: Slot): File = File(context.filesDir, slot.fileName)
 
     fun isInstalled(context: Context, slot: Slot): Boolean {
+        if (slot == Slot.GBC) migrateLegacyGbcBios(context)
         val f = fileFor(context, slot)
-        return f.exists() && f.isFile && f.length().toInt() == slot.requiredSize
+        return f.exists() && f.isFile && f.length() in slot.requiredSize.toLong()..slot.maxSize.toLong()
     }
 
     fun hasConsoleBios(context: Context, console: ConsoleType): Boolean = when (console) {
@@ -77,14 +101,16 @@ object BiosManager {
         ConsoleType.GBC -> isInstalled(context, Slot.GBC)
         ConsoleType.SGB -> isInstalled(context, Slot.SGB)
         ConsoleType.SGB2 -> isInstalled(context, Slot.SGB2)
-        ConsoleType.GBA -> isInstalled(context, Slot.GBA)
+        ConsoleType.GBA -> isInstalled(context, Slot.GBA) || isInstalled(context, Slot.GBA_PROTO)
     }
 
     fun hasAnyCoreBios(context: Context): Boolean {
+        migrateLegacyGbcBios(context)
         return Slot.entries.any { isInstalled(context, it) }
     }
 
     fun readBytes(context: Context, slot: Slot): ByteArray? {
+        if (slot == Slot.GBC) migrateLegacyGbcBios(context)
         val f = fileFor(context, slot)
         if (!f.exists() || !f.isFile) return null
         return try {
@@ -113,10 +139,6 @@ object BiosManager {
         }
     }
 
-    /**
-     * Validates and atomically writes the selected BIOS file to app-private storage.
-     * Returns a short status description containing SHA-256 fingerprint.
-     */
     fun importSlot(context: Context, slot: Slot, bytes: ByteArray): String {
         when (slot) {
             Slot.DMG -> {
@@ -141,12 +163,17 @@ object BiosManager {
             }
             Slot.GBC -> {
                 if (bytes.size != 2304 || !EveryBoyNative.validateCgbBios(bytes)) {
-                    throw IllegalArgumentException("Invalid cgb_boot.bin (expected 2,304 bytes).")
+                    throw IllegalArgumentException("Invalid gbc_bios.bin (expected 2,304 bytes).")
                 }
             }
             Slot.GBA -> {
                 if (bytes.size != 16384 || !EveryBoyNative.validateGbaBios(bytes)) {
                     throw IllegalArgumentException("Invalid gba_bios.bin (expected 16,384 bytes with valid ARM vectors).")
+                }
+            }
+            Slot.GBA_PROTO -> {
+                if (bytes.size !in 16384..(256 * 1024) || !EveryBoyNative.validateGbaProtoBios(bytes)) {
+                    throw IllegalArgumentException("Invalid gba_proto_bios.gba (expected 16 KB – 256 KB with valid ARM vectors).")
                 }
             }
         }
@@ -158,7 +185,6 @@ object BiosManager {
             target.writeBytes(bytes)
             tmp.delete()
         }
-
         return "${sha256Short(bytes)}…"
     }
 
@@ -167,16 +193,18 @@ object BiosManager {
         if (f.exists()) f.delete()
     }
 
-    /**
-     * Loads all installed BIOS images into the native Rust backend.
-     */
     fun syncAllToNative(context: Context) {
+        migrateLegacyGbcBios(context)
+        val prefs = context.getSharedPreferences("everyboy_prefs", Context.MODE_PRIVATE)
+        val useProto = prefs.getBoolean("gba_use_proto_bios", false)
         readBytes(context, Slot.DMG)?.let { EveryBoyNative.initDmgBios(it) }
         readBytes(context, Slot.MGB)?.let { EveryBoyNative.initMgbBios(it) }
         readBytes(context, Slot.SGB)?.let { EveryBoyNative.initSgbBios(it) }
         readBytes(context, Slot.SGB2)?.let { EveryBoyNative.initSgb2Bios(it) }
         readBytes(context, Slot.GBC)?.let { EveryBoyNative.initCgbBios(it) }
         readBytes(context, Slot.GBA)?.let { EveryBoyNative.initGbaBios(it) }
+        readBytes(context, Slot.GBA_PROTO)?.let { EveryBoyNative.initGbaProtoBios(it) }
+        EveryBoyNative.setGbaUseProtoBios(useProto && isInstalled(context, Slot.GBA_PROTO))
     }
 
     fun bestInitialConsole(context: Context, preferred: ConsoleType): ConsoleType {

@@ -84,10 +84,8 @@ impl GbaRomHeader {
     }
 }
 
-/// Validates a manually imported `gba_bios.bin`.
-///
-/// Official `gba_bios.bin` is exactly 16,384 bytes (16 KiB) with an ARM exception
-/// vector table at offset `0x00..0x20` (Reset/Undef/SWI/Prefetch/Data/Reserved/IRQ/FIQ).
+/// Validates a manually imported `gba_bios.bin` (16 KiB) or `gba_proto_bios.gba`
+/// (16 KiB .. 256 KiB prototype BIOS ROM containing the ARM exception vectors at `0x00`).
 pub fn validate_gba_bios(bytes: &[u8]) -> Result<(), String> {
     if bytes.len() != GBA_BIOS_SIZE {
         return Err(format!(
@@ -95,12 +93,28 @@ pub fn validate_gba_bios(bytes: &[u8]) -> Result<(), String> {
             bytes.len()
         ));
     }
+    validate_arm_vectors(bytes, "gba_bios.bin")
+}
+
+/// Validates a GBA prototype BIOS (`gba_proto_bios.gba`): accepts either 16 KiB or a padded
+/// `.gba` BIOS image up to 256 KiB with valid ARM exception vectors at offset `0x00`.
+pub fn validate_gba_proto_bios(bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() < GBA_BIOS_SIZE || bytes.len() > 256 * 1024 {
+        return Err(format!(
+            "Invalid gba_proto_bios.gba size ({} bytes). Expected 16 KiB – 256 KiB.",
+            bytes.len()
+        ));
+    }
+    validate_arm_vectors(&bytes[..GBA_BIOS_SIZE], "gba_proto_bios.gba")
+}
+
+fn validate_arm_vectors(bytes: &[u8], label: &str) -> Result<(), String> {
     let first = bytes[0];
     if bytes.iter().all(|&b| b == first) {
-        return Err("Invalid gba_bios.bin: file appears empty or uniform.".to_string());
+        return Err(format!("Invalid {label}: file appears empty or uniform."));
     }
     // Check ARM exception vectors at 0x00 (Reset), 0x08 (SWI), 0x18 (IRQ) are unconditional branches (0xEA...)
-    // or LDR PC instructions (0xE59F...) — compatible with both official Nintendo & open-source Cult-of-GBA BIOS.
+    // or LDR PC instructions (0xE59F...) — compatible with retail, prototype & open-source GBA BIOS.
     let reset = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
     let swi = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]);
     let irq = u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]);
@@ -112,10 +126,9 @@ pub fn validate_gba_bios(bytes: &[u8]) -> Result<(), String> {
     };
 
     if !is_valid_vec(reset) || !is_valid_vec(swi) || !is_valid_vec(irq) {
-        return Err(
-            "Invalid gba_bios.bin: ARM exception vector table (Reset/SWI/IRQ) is unrecognized."
-                .to_string(),
-        );
+        return Err(format!(
+            "Invalid {label}: ARM exception vector table (Reset/SWI/IRQ) is unrecognized."
+        ));
     }
     Ok(())
 }

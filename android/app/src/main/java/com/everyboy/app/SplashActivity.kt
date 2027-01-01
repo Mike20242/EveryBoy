@@ -129,7 +129,7 @@ class SplashActivity : AppCompatActivity() {
         if (launchedNext) return
         launchedNext = true
         stopAudio()
-        startActivity(Intent(this, MainActivity::class.java).apply {
+        startActivity(Intent(this, LibraryActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
         })
         @Suppress("DEPRECATION")

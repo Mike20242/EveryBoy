@@ -5,12 +5,14 @@ pub mod bus;
 pub mod dma;
 pub mod matrix;
 pub mod ppu;
+pub mod rfu;
 pub mod save;
 pub mod timer;
 
 pub use apu::SAMPLE_RATE;
 pub use bios::{
-    validate_gba_bios, GbaRomHeader, GBA_BIOS_SIZE, STANDARD_GBA_ROM_LIMIT,
+    validate_gba_bios, validate_gba_proto_bios, GbaRomHeader, GBA_BIOS_SIZE,
+    STANDARD_GBA_ROM_LIMIT,
 };
 pub use ppu::{FRAMEBUFFER_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH};
 
@@ -55,12 +57,26 @@ impl GbaEmulator {
         let header = self.bus.load_rom(rom_bytes)?;
         self.rom_loaded = true;
         self.gba_video_active = header.is_gba_video;
+        self.bus.rfu.set_game_code(&header.game_code);
         self.reset();
         Ok(if header.title.is_empty() {
             header.game_code
         } else {
             header.title
         })
+    }
+
+    /// True for Pokémon FireRed / LeafGreen / Emerald / Ruby / Sapphire GBA ROMs.
+    pub fn is_pokemon_rom(&self) -> bool {
+        let code = self.game_code();
+        matches!(
+            code,
+            "BPRE" | "BPRJ" | "BPRP" | "BPRD" | "BPRF" | "BPRI" | "BPRS"
+                | "BPGE" | "BPGJ" | "BPGP" | "BPGD" | "BPGF" | "BPGI" | "BPGS"
+                | "BPEE" | "BPEJ" | "BPEP" | "BPED" | "BPEF" | "BPEI" | "BPES"
+                | "AXVE" | "AXVJ" | "AXVP" | "AXVD" | "AXVF" | "AXVI" | "AXVS"
+                | "AXPE" | "AXPJ" | "AXPP" | "AXPD" | "AXPF" | "AXPI" | "AXPS"
+        ) || self.rom_title().to_ascii_uppercase().contains("POKEMON")
     }
 
     pub fn reset(&mut self) {
@@ -128,6 +144,9 @@ impl GbaEmulator {
     }
 
     pub fn step_frame(&mut self) {
+        if self.bus.rfu.is_enabled() {
+            self.bus.rfu.poll_network();
+        }
         self.bus.ppu.frame_ready = false;
         let mut elapsed = 0u32;
         while !self.bus.ppu.frame_ready && elapsed < CYCLES_PER_FRAME + 2048 {

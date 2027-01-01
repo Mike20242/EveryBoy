@@ -41,7 +41,7 @@ class AudioPlayer {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                     .build()
             )
-            .setBufferSizeInBytes(minBuf * 2)
+            .setBufferSizeInBytes(minBuf * 4)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
             .apply { play() }
@@ -53,7 +53,19 @@ class AudioPlayer {
             val count = EveryBoyNative.drainAudio(scratch)
             if (count <= 0) break
             if (!muted) {
-                t.write(scratch, 0, count, AudioTrack.WRITE_NON_BLOCKING)
+                var offset = 0
+                var retries = 0
+                while (offset < count && retries < 6) {
+                    val written = t.write(scratch, offset, count - offset, AudioTrack.WRITE_NON_BLOCKING)
+                    if (written > 0) {
+                        offset += written
+                    } else if (written == 0) {
+                        Thread.yield()
+                        retries++
+                    } else {
+                        break
+                    }
+                }
             }
             if (count < scratch.size) break
         }

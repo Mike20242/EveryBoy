@@ -109,6 +109,14 @@ pub struct GbaApu {
     psg_seq_acc: u32,
     psg_seq_step: u8,
 
+    // Hardware-faithful analog output filters (DC blocker + ~14.5 kHz RC low-pass)
+    dc_prev_in_l: f32,
+    dc_prev_out_l: f32,
+    dc_prev_in_r: f32,
+    dc_prev_out_r: f32,
+    lp_l: f32,
+    lp_r: f32,
+
     sample_acc: u64,
     pub muted: bool,
     samples: VecDeque<i16>,
@@ -165,6 +173,12 @@ impl GbaApu {
             ch4_len: 0,
             psg_seq_acc: 0,
             psg_seq_step: 0,
+            dc_prev_in_l: 0.0,
+            dc_prev_out_l: 0.0,
+            dc_prev_in_r: 0.0,
+            dc_prev_out_r: 0.0,
+            lp_l: 0.0,
+            lp_r: 0.0,
             sample_acc: 0,
             muted: false,
             samples: VecDeque::with_capacity(MAX_BUFFER_SAMPLES),
@@ -266,7 +280,7 @@ impl GbaApu {
             self.wave_ram[bank + (offset - 0x090) as usize] = val;
             return;
         }
-        if (self.soundcnt_x & 0x80) == 0 {
+        if (0x060..=0x081).contains(&offset) && (self.soundcnt_x & 0x80) == 0 {
             return;
         }
         match offset {
@@ -277,6 +291,7 @@ impl GbaApu {
             }
             0x063 => {
                 self.nr12 = val;
+                self.ch1_vol = val >> 4;
                 if (val & 0xF8) == 0 {
                     self.ch1_enabled = false;
                 }
@@ -291,6 +306,7 @@ impl GbaApu {
                 if (val & 0x80) != 0 {
                     self.ch1_enabled = (self.nr12 & 0xF8) != 0;
                     self.ch1_vol = self.nr12 >> 4;
+                    self.ch1_phase = 0.0;
                     self.ch1_env_timer = (self.nr12 & 0x07) as u32;
                     self.ch1_sweep_timer = ((self.nr10 >> 4) & 0x07) as u32;
                     if self.ch1_len == 0 {
@@ -304,6 +320,7 @@ impl GbaApu {
             }
             0x069 => {
                 self.nr22 = val;
+                self.ch2_vol = val >> 4;
                 if (val & 0xF8) == 0 {
                     self.ch2_enabled = false;
                 }
@@ -314,6 +331,7 @@ impl GbaApu {
                 if (val & 0x80) != 0 {
                     self.ch2_enabled = (self.nr22 & 0xF8) != 0;
                     self.ch2_vol = self.nr22 >> 4;
+                    self.ch2_phase = 0.0;
                     self.ch2_env_timer = (self.nr22 & 0x07) as u32;
                     if self.ch2_len == 0 {
                         self.ch2_len = 64;
@@ -336,6 +354,7 @@ impl GbaApu {
                 self.nr34 = val;
                 if (val & 0x80) != 0 {
                     self.ch3_enabled = (self.nr30 & 0x80) != 0;
+                    self.ch3_phase = 0.0;
                     if self.ch3_len == 0 {
                         self.ch3_len = 256;
                     }
@@ -347,6 +366,7 @@ impl GbaApu {
             }
             0x079 => {
                 self.nr42 = val;
+                self.ch4_vol = val >> 4;
                 if (val & 0xF8) == 0 {
                     self.ch4_enabled = false;
                 }
@@ -357,6 +377,7 @@ impl GbaApu {
                 if (val & 0x80) != 0 {
                     self.ch4_enabled = (self.nr42 & 0xF8) != 0;
                     self.ch4_vol = self.nr42 >> 4;
+                    self.ch4_phase = 0.0;
                     self.ch4_env_timer = (self.nr42 & 0x07) as u32;
                     self.ch4_lfsr = 0x7FFF;
                     if self.ch4_len == 0 {
@@ -480,6 +501,14 @@ impl GbaApu {
         }
     }
 
+    /// Hardware-accurate AGB-001 10-bit mixer matching GBATEK / mGBA:
+    /// - Each Direct Sound FIFO (signed 8-bit `-128..=127`) shifts left by 1 (50%) or 2 (100%)
+    ///   to signed 10-bit scale (`-512..=508`).
+    /// - PSG channels 1–4 (`-15..=+15` each) are summed, scaled by `(SOUNDCNT_L vol + 1) / 8`
+    ///   and `SOUNDCNT_H` PSG ratio (`25% / 50% / 100%`) so 1 max PSG channel ≈ 1/4 full scale
+    ///   and all 4 max PSG channels ≈ full 10-bit range (`±480`).
+    /// - Summed with `SOUNDBIAS`, clamped to `0..=1023`, DC-blocked, RC low-passed (~14.5 kHz),
+    ///   and scaled to 16-bit PCM with generous headroom to prevent harsh clipping.
     fn mix_sample(&mut self) -> (i16, i16) {
         if self.muted || (self.soundcnt_x & 0x80) == 0 {
             return (0, 0);
@@ -489,52 +518,69 @@ impl GbaApu {
         let mut psg_r = 0i32;
         let panning = (self.soundcnt_l >> 8) as u8;
 
-        // Channel 1 (square + sweep)
+        // Channel 1 (square + sweep, 4× sub-sample anti-aliased)
         if self.ch1_enabled && self.ch1_vol > 0 {
             let freq = 131_072.0 / (2048.0 - self.ch1_freq as f64).max(1.0);
-            self.ch1_phase = (self.ch1_phase + freq / SAMPLE_RATE as f64) % 1.0;
             let duty = duty_ratio(self.nr11 >> 6);
-            let s = if self.ch1_phase < duty { self.ch1_vol as i32 } else { -(self.ch1_vol as i32) };
+            let dp = freq / (SAMPLE_RATE as f64 * 4.0);
+            let mut acc = 0i32;
+            for _ in 0..4 {
+                self.ch1_phase = (self.ch1_phase + dp) % 1.0;
+                acc += if self.ch1_phase < duty { self.ch1_vol as i32 } else { -(self.ch1_vol as i32) };
+            }
+            let s = acc / 4;
             if (panning & 0x10) != 0 { psg_l += s; }
             if (panning & 0x01) != 0 { psg_r += s; }
         }
 
-        // Channel 2 (square)
+        // Channel 2 (square, 4× sub-sample anti-aliased)
         if self.ch2_enabled && self.ch2_vol > 0 {
             let raw = (self.nr23 as u16) | (((self.nr24 & 0x07) as u16) << 8);
             let freq = 131_072.0 / (2048.0 - raw as f64).max(1.0);
-            self.ch2_phase = (self.ch2_phase + freq / SAMPLE_RATE as f64) % 1.0;
             let duty = duty_ratio(self.nr21 >> 6);
-            let s = if self.ch2_phase < duty { self.ch2_vol as i32 } else { -(self.ch2_vol as i32) };
+            let dp = freq / (SAMPLE_RATE as f64 * 4.0);
+            let mut acc = 0i32;
+            for _ in 0..4 {
+                self.ch2_phase = (self.ch2_phase + dp) % 1.0;
+                acc += if self.ch2_phase < duty { self.ch2_vol as i32 } else { -(self.ch2_vol as i32) };
+            }
+            let s = acc / 4;
             if (panning & 0x20) != 0 { psg_l += s; }
             if (panning & 0x02) != 0 { psg_r += s; }
         }
 
-        // Channel 3 (wave)
+        // Channel 3 (wave — 32-step single bank or 64-step dual bank, centered -15..=+15)
         if self.ch3_enabled && (self.nr30 & 0x80) != 0 {
             let raw = (self.nr33 as u16) | (((self.nr34 & 0x07) as u16) << 8);
             let freq = 65_536.0 / (2048.0 - raw as f64).max(1.0);
-            self.ch3_phase = (self.ch3_phase + freq * 32.0 / SAMPLE_RATE as f64) % 32.0;
-            let idx = self.ch3_phase as usize & 31;
-            let bank = if (self.nr30 & 0x40) != 0 { 16 } else { 0 };
+            let dual_bank = (self.nr30 & 0x20) != 0;
+            let total_steps = if dual_bank { 64.0 } else { 32.0 };
+            self.ch3_phase = (self.ch3_phase + freq * 32.0 / SAMPLE_RATE as f64) % total_steps;
+            let step_idx = self.ch3_phase as usize;
+            let (bank, idx) = if dual_bank {
+                (if step_idx >= 32 { 16 } else { 0 }, step_idx & 31)
+            } else {
+                (if (self.nr30 & 0x40) != 0 { 16 } else { 0 }, step_idx & 31)
+            };
             let byte = self.wave_ram[bank + idx / 2];
             let nib = if (idx & 1) == 0 { byte >> 4 } else { byte & 0x0F };
+            let centered = (nib as i32) * 2 - 15; // exact bipolar -15..=+15 matching ch1/ch2/ch4
             let vol_code = (self.nr32 >> 5) & 0x03;
             let scaled = if (self.nr32 & 0x80) != 0 {
-                ((nib as i32 - 8) * 3) / 4
+                (centered * 3) / 4 // Force 75%
             } else {
                 match vol_code {
-                    1 => nib as i32 - 8,
-                    2 => (nib as i32 - 8) >> 1,
-                    3 => (nib as i32 - 8) >> 2,
-                    _ => 0,
+                    1 => centered,      // 100%
+                    2 => centered >> 1, // 50%
+                    3 => centered >> 2, // 25%
+                    _ => 0,             // Mute
                 }
             };
             if (panning & 0x40) != 0 { psg_l += scaled; }
             if (panning & 0x04) != 0 { psg_r += scaled; }
         }
 
-        // Channel 4 (noise)
+        // Channel 4 (noise — boxcar-averaged across all LFSR ticks in this sample period)
         if self.ch4_enabled && self.ch4_vol > 0 {
             let div = match self.nr43 & 0x07 {
                 0 => 0.5,
@@ -543,44 +589,85 @@ impl GbaApu {
             let shift = (self.nr43 >> 4) as u32;
             let freq = 524_288.0 / div / (1u32 << (shift + 1)) as f64;
             self.ch4_phase += freq / SAMPLE_RATE as f64;
-            while self.ch4_phase >= 1.0 {
+            let mut acc = 0i32;
+            let mut ticks = 0i32;
+            while self.ch4_phase >= 1.0 && ticks < 32 {
                 self.ch4_phase -= 1.0;
                 let xor = (self.ch4_lfsr & 1) ^ ((self.ch4_lfsr >> 1) & 1);
                 self.ch4_lfsr = (self.ch4_lfsr >> 1) | (xor << 14);
                 if (self.nr43 & 0x08) != 0 {
                     self.ch4_lfsr = (self.ch4_lfsr & !(1 << 6)) | (xor << 6);
                 }
+                acc += if (self.ch4_lfsr & 1) == 0 { self.ch4_vol as i32 } else { -(self.ch4_vol as i32) };
+                ticks += 1;
             }
-            let s = if (self.ch4_lfsr & 1) == 0 { self.ch4_vol as i32 } else { -(self.ch4_vol as i32) };
+            if self.ch4_phase >= 1.0 {
+                self.ch4_phase = self.ch4_phase.fract();
+            }
+            let s = if ticks > 0 {
+                acc / ticks
+            } else if (self.ch4_lfsr & 1) == 0 {
+                self.ch4_vol as i32
+            } else {
+                -(self.ch4_vol as i32)
+            };
             if (panning & 0x80) != 0 { psg_l += s; }
             if (panning & 0x08) != 0 { psg_r += s; }
         }
 
+        // Exact GBATEK / mGBA PSG -> 10-bit DAC scaling:
+        // 1 ch max (15) * master (8) * ratio (4) >> 2 = 120 (~1/4 of ±512 full scale)
+        // 4 ch max = ±480 (just under ±512)
         let master_r = (self.soundcnt_l & 0x07) as i32 + 1;
         let master_l = ((self.soundcnt_l >> 4) & 0x07) as i32 + 1;
         let psg_ratio = match self.soundcnt_h & 0x03 {
-            0 => 1,
-            1 => 2,
-            _ => 4,
+            0 => 1, // 25%
+            1 => 2, // 50%
+            2 => 4, // 100%
+            _ => 0, // prohibited / mute
         };
-        psg_l = psg_l * master_l * psg_ratio * 22;
-        psg_r = psg_r * master_r * psg_ratio * 22;
+        let psg_dac_l = (psg_l * master_l * psg_ratio) >> 2;
+        let psg_dac_r = (psg_r * master_r * psg_ratio) >> 2;
 
-        // Direct Sound FIFO A & B
-        let mut out_l = psg_l;
-        let mut out_r = psg_r;
+        // Exact GBATEK Direct Sound FIFO A/B -> 10-bit DAC scaling:
+        // signed 8-bit (-128..127) << 2 at 100% (-512..508), << 1 at 50% (-256..254)
+        let mut fifo_dac_l = 0i32;
+        let mut fifo_dac_r = 0i32;
 
-        let vol_a = if (self.soundcnt_h & 0x04) != 0 { 112 } else { 56 };
-        let sa = self.fifo_a.current_sample as i32 * vol_a;
-        if (self.soundcnt_h & 0x0200) != 0 { out_l += sa; }
-        if (self.soundcnt_h & 0x0100) != 0 { out_r += sa; }
+        let shift_a = if (self.soundcnt_h & 0x04) != 0 { 2 } else { 1 };
+        let sa = (self.fifo_a.current_sample as i32) << shift_a;
+        if (self.soundcnt_h & 0x0200) != 0 { fifo_dac_l += sa; }
+        if (self.soundcnt_h & 0x0100) != 0 { fifo_dac_r += sa; }
 
-        let vol_b = if (self.soundcnt_h & 0x08) != 0 { 112 } else { 56 };
-        let sb = self.fifo_b.current_sample as i32 * vol_b;
-        if (self.soundcnt_h & 0x2000) != 0 { out_l += sb; }
-        if (self.soundcnt_h & 0x1000) != 0 { out_r += sb; }
+        let shift_b = if (self.soundcnt_h & 0x08) != 0 { 2 } else { 1 };
+        let sb = (self.fifo_b.current_sample as i32) << shift_b;
+        if (self.soundcnt_h & 0x2000) != 0 { fifo_dac_l += sb; }
+        if (self.soundcnt_h & 0x1000) != 0 { fifo_dac_r += sb; }
 
-        (out_l.clamp(-32767, 32767) as i16, out_r.clamp(-32767, 32767) as i16)
+        // Sum + clamp to real 10-bit unsigned DAC range (0..=1023) around SOUNDBIAS
+        let bias = (self.soundbias & 0x03FE) as i32;
+        let dac_l = (psg_dac_l + fifo_dac_l + bias).clamp(0, 1023) - bias;
+        let dac_r = (psg_dac_r + fifo_dac_r + bias).clamp(0, 1023) - bias;
+
+        // Analog output chain: 1-pole DC blocker + ~14.5 kHz RC low-pass (removes PWM/FIFO stair-step aliasing)
+        let in_l = dac_l as f32 * 48.0; // ±512 -> ±24,576 PCM headroom
+        let in_r = dac_r as f32 * 48.0;
+
+        let hp_l = in_l - self.dc_prev_in_l + 0.996 * self.dc_prev_out_l;
+        self.dc_prev_in_l = in_l;
+        self.dc_prev_out_l = hp_l;
+
+        let hp_r = in_r - self.dc_prev_in_r + 0.996 * self.dc_prev_out_r;
+        self.dc_prev_in_r = in_r;
+        self.dc_prev_out_r = hp_r;
+
+        self.lp_l += (hp_l - self.lp_l) * 0.62;
+        self.lp_r += (hp_r - self.lp_r) * 0.62;
+
+        (
+            self.lp_l.clamp(-32767.0, 32767.0) as i16,
+            self.lp_r.clamp(-32767.0, 32767.0) as i16,
+        )
     }
 
     pub fn drain_samples(&mut self, out: &mut Vec<i16>) {

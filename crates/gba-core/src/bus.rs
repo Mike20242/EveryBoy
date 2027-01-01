@@ -6,6 +6,7 @@ use crate::bios::GbaRomHeader;
 use crate::dma::DmaController;
 use crate::matrix::MatrixMapper;
 use crate::ppu::GbaPpu;
+use crate::rfu::RfuAdapter;
 use crate::save::SaveMemory;
 use crate::timer::Timers;
 
@@ -38,11 +39,12 @@ pub struct GbaBus {
     pub halted: bool,
     pub memcnt: u32, // 0x04000800 (internal memory control)
 
-    // Serial / SIO stub (prevents link-cable polling hangs when no cable is attached)
+    // Serial / SIO + AGB-015 RFU Wireless Adapter (Pokémon LAN battle & trade)
     pub siocnt: u16,
     pub rcnt: u16,
     pub siomlt_send: u16,
     pub siomult: [u16; 4],
+    pub rfu: RfuAdapter,
 
     // Matrix Memory 64 MiB mapper (experimental GBA Video support)
     pub matrix: MatrixMapper,
@@ -82,6 +84,7 @@ impl GbaBus {
             rcnt: 0x8000,
             siomlt_send: 0,
             siomult: [0xFFFF; 4],
+            rfu: RfuAdapter::new(),
             matrix: MatrixMapper::new(),
             pc_in_bios: true,
             bios_finished: false,
@@ -120,6 +123,7 @@ impl GbaBus {
         self.rcnt = 0x8000;
         self.siomlt_send = 0;
         self.siomult = [0xFFFF; 4];
+        self.rfu.reset_sio();
         self.pc_in_bios = true;
         self.bios_finished = false;
         self.dma_cycles = 0;
@@ -535,8 +539,12 @@ impl GbaBus {
             }
             0x0B0..=0x0DF => self.dma.read_halfword(offset),
             0x100..=0x10F => self.timers.read_halfword(offset),
-            0x120 => self.siomult[0],
-            0x122 => self.siomult[1],
+            0x120 => {
+                if self.rfu.is_enabled() { self.rfu.sio_rx as u16 } else { self.siomult[0] }
+            }
+            0x122 => {
+                if self.rfu.is_enabled() { (self.rfu.sio_rx >> 16) as u16 } else { self.siomult[1] }
+            }
             0x124 => self.siomult[2],
             0x126 => self.siomult[3],
             0x128 => self.siocnt,
@@ -598,16 +606,35 @@ impl GbaBus {
                 }
             }
             0x100..=0x10F => self.timers.write_halfword(offset, val),
+            0x120 => self.siomult[0] = val,
+            0x122 => self.siomult[1] = val,
             0x128 => {
-                // Keep bit 7 (start) cleared so SIO transfers don't hang when no link cable is attached
-                self.siocnt = val & !0x0080;
-                if (val & 0x0080) != 0 && (val & 0x4000) != 0 {
-                    self.if_reg |= 1 << 7; // Serial IRQ
+                let normal_32bit = (self.rcnt & 0x8000) == 0 && (val & 0x1000) != 0 && (val & 0x2000) == 0;
+                if self.rfu.is_enabled() && normal_32bit && (val & 0x0080) != 0 {
+                    let tx = (self.siomult[0] as u32) | ((self.siomult[1] as u32) << 16);
+                    let rx = self.rfu.transfer32(tx);
+                    self.siomult[0] = rx as u16;
+                    self.siomult[1] = (rx >> 16) as u16;
+                    self.siocnt = val & !0x0080;
+                    if (val & 0x4000) != 0 {
+                        self.if_reg |= 1 << 7; // Serial IRQ
+                    }
+                } else {
+                    // Keep bit 7 (start) cleared so SIO transfers don't hang when no link cable is attached
+                    self.siocnt = val & !0x0080;
+                    if (val & 0x0080) != 0 && (val & 0x4000) != 0 {
+                        self.if_reg |= 1 << 7; // Serial IRQ
+                    }
                 }
             }
             0x12A => self.siomlt_send = val,
             0x132 => self.keycnt = val,
-            0x134 => self.rcnt = val,
+            0x134 => {
+                self.rcnt = val;
+                if self.rfu.is_enabled() && (val & 0x8000) != 0 {
+                    self.rfu.reset_sio();
+                }
+            }
             0x200 => self.ie = val & 0x3FFF,
             0x202 => self.if_reg &= !val, // Write 1 to clear
             0x204 => self.waitcnt = val,
@@ -632,7 +659,7 @@ impl GbaBus {
 
     fn run_sound_fifo_dma(&mut self, ch_idx: usize, fifo_addr: u32) {
         let ch = self.dma.channels[ch_idx];
-        if !ch.enabled() || ch.timing() != 3 || ch.dad != fifo_addr {
+        if !ch.enabled() || ch.timing() != 3 || (ch.dad & !3) != fifo_addr {
             return;
         }
         let mut src = ch.int_sad & !3;

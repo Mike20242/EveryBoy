@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use gba_core::{
-    validate_gba_bios, GbaEmulator,
+    validate_gba_bios, validate_gba_proto_bios, GbaEmulator, GBA_BIOS_SIZE,
     FRAMEBUFFER_BYTES as GBA_FB_BYTES, SCREEN_HEIGHT as GBA_H, SCREEN_WIDTH as GBA_W,
 };
 use gbc_core::{
@@ -40,6 +40,8 @@ struct EveryBoyState {
     sgb2_bios: Option<Vec<u8>>,
     cgb_bios: Option<Vec<u8>>,
     gba_bios: Option<Vec<u8>>,
+    gba_proto_bios: Option<Vec<u8>>,
+    gba_use_proto_bios: bool,
     muted: bool,
     color_correction: bool,
 }
@@ -57,8 +59,18 @@ impl EveryBoyState {
             sgb2_bios: None,
             cgb_bios: None,
             gba_bios: None,
+            gba_proto_bios: None,
+            gba_use_proto_bios: false,
             muted: false,
             color_correction: true,
+        }
+    }
+
+    fn active_gba_bios(&self) -> Option<Vec<u8>> {
+        if self.gba_use_proto_bios {
+            self.gba_proto_bios.clone().or_else(|| self.gba_bios.clone())
+        } else {
+            self.gba_bios.clone().or_else(|| self.gba_proto_bios.clone())
         }
     }
 
@@ -103,7 +115,7 @@ impl EveryBoyState {
             }
             CONSOLE_GBC => {
                 let Some(bios) = self.cgb_bios.clone() else {
-                    return Err("Missing cgb_boot.bin — import it in BIOS Manager first.".to_string());
+                    return Err("Missing gbc_bios.bin — import it in BIOS Manager first.".to_string());
                 };
                 GbEmulator::with_bios(bios)?
             }
@@ -380,7 +392,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_setActiveConsole<'lo
                 JNI_FALSE
             }
             CONSOLE_GBA => {
-                if let Some(bios) = s.gba_bios.clone() {
+                if let Some(bios) = s.active_gba_bios() {
                     if let Ok(mut emu) = GbaEmulator::with_bios(bios) {
                         emu.set_muted(s.muted);
                         emu.set_color_correction(s.color_correction);
@@ -444,13 +456,13 @@ fn load_rom_bytes_internal<'local>(
                             GbEmulator::with_mgb_bios(mgb_bios)?
                         } else {
                             return Err(
-                                "Insert GB/GBC BIOS (cgb_boot.bin, dmg_rom.bin, or mgb_boot.bin) in BIOS Manager for GBA SP backward compatibility."
+                                "Insert GB/GBC BIOS (gbc_bios.bin, dmg_rom.bin, or mgb_boot.bin) in BIOS Manager for GBA SP backward compatibility."
                                     .to_string(),
                             );
                         }
                     } else {
                         return Err(
-                            "This GBC-only cartridge requires cgb_boot.bin for GBA SP compatibility mode."
+                            "This GBC-only cartridge requires gbc_bios.bin for GBA SP compatibility mode."
                                 .to_string(),
                         );
                     };
@@ -464,8 +476,8 @@ fn load_rom_bytes_internal<'local>(
                 }
 
                 s.gba_compat_mode = false;
-                let Some(bios) = s.gba_bios.clone() else {
-                    return Err("Missing gba_bios.bin — import it in BIOS Manager first.".to_string());
+                let Some(bios) = s.active_gba_bios() else {
+                    return Err("Missing gba_bios.bin / gba_proto_bios.gba — import it in BIOS Manager first.".to_string());
                 };
                 let mut emu = GbaEmulator::with_bios(bios)?;
                 emu.set_muted(s.muted);
@@ -802,6 +814,191 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_setSgbBuiltinPalette
             }
         }
     });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_validateGbaProtoBios<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    bios_bytes: JByteArray<'local>,
+) -> jboolean {
+    let Ok(bytes) = env.convert_byte_array(bios_bytes) else {
+        return JNI_FALSE;
+    };
+    if validate_gba_proto_bios(&bytes).is_ok() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_initGbaProtoBios<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    bios_bytes: JByteArray<'local>,
+) -> jboolean {
+    let Ok(bytes) = env.convert_byte_array(bios_bytes) else {
+        return JNI_FALSE;
+    };
+    if validate_gba_proto_bios(&bytes).is_err() {
+        return JNI_FALSE;
+    }
+    let slice = bytes[..GBA_BIOS_SIZE].to_vec();
+    with_state(|s| {
+        s.gba_proto_bios = Some(slice);
+        let should_init = s.active_console == CONSOLE_GBA
+            && s.gba_use_proto_bios
+            && !s.gba.as_ref().map(|e| e.rom_loaded).unwrap_or(false)
+            && !s.gba_compat_mode;
+        if should_init {
+            if let Some(bios) = s.active_gba_bios() {
+                if let Ok(mut emu) = GbaEmulator::with_bios(bios) {
+                    emu.set_muted(s.muted);
+                    emu.set_color_correction(s.color_correction);
+                    s.gba = Some(emu);
+                }
+            }
+        }
+        JNI_TRUE
+    })
+    .unwrap_or(JNI_FALSE)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_setGbaUseProtoBios<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    use_proto: jboolean,
+) {
+    with_state(|s| {
+        s.gba_use_proto_bios = use_proto != JNI_FALSE;
+        if s.active_console == CONSOLE_GBA && !s.gba_compat_mode {
+            if let Some(bios) = s.active_gba_bios() {
+                if let Some(ref mut gba) = s.gba {
+                    let _ = gba.set_bios(bios);
+                }
+            }
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_isPokemonGbaRom<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> jboolean {
+    let ok = with_state(|s| {
+        s.active_console == CONSOLE_GBA
+            && !s.gba_compat_mode
+            && s.gba.as_ref().map(|e| e.is_pokemon_rom()).unwrap_or(false)
+    })
+    .unwrap_or(false);
+    if ok { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_wirelessHost<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let msg = with_state(|s| {
+        if let Some(ref mut gba) = s.gba {
+            match gba.bus.rfu.start_host() {
+                Ok(()) => "OK".to_string(),
+                Err(e) => format!("ERR:{e}"),
+            }
+        } else {
+            "ERR:GBA core not active.".to_string()
+        }
+    })
+    .unwrap_or_else(|| "ERR:State lock failure".to_string());
+    env.new_string(msg).unwrap()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_wirelessScan<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let msg = with_state(|s| {
+        if let Some(ref mut gba) = s.gba {
+            match gba.bus.rfu.start_scan() {
+                Ok(()) => "OK".to_string(),
+                Err(e) => format!("ERR:{e}"),
+            }
+        } else {
+            "ERR:GBA core not active.".to_string()
+        }
+    })
+    .unwrap_or_else(|| "ERR:State lock failure".to_string());
+    env.new_string(msg).unwrap()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_wirelessPeersCsv<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let csv = with_state(|s| {
+        s.gba
+            .as_ref()
+            .map(|e| e.bus.rfu.discovered_peers_csv())
+            .unwrap_or_default()
+    })
+    .unwrap_or_default();
+    env.new_string(csv).unwrap()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_wirelessConnect<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    ip_str: JString<'local>,
+) -> JString<'local> {
+    let Ok(ip) = env.get_string(&ip_str) else {
+        return env.new_string("ERR:Invalid IP").unwrap();
+    };
+    let ip_owned: String = ip.into();
+    let msg = with_state(|s| {
+        if let Some(ref mut gba) = s.gba {
+            match gba.bus.rfu.connect_to(&ip_owned) {
+                Ok(()) => "OK".to_string(),
+                Err(e) => format!("ERR:{e}"),
+            }
+        } else {
+            "ERR:GBA core not active.".to_string()
+        }
+    })
+    .unwrap_or_else(|| "ERR:State lock failure".to_string());
+    env.new_string(msg).unwrap()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_wirelessDisconnect<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) {
+    with_state(|s| {
+        if let Some(ref mut gba) = s.gba {
+            gba.bus.rfu.disconnect();
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_wirelessStatus<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    let status = with_state(|s| {
+        s.gba
+            .as_ref()
+            .map(|e| e.bus.rfu.status_summary())
+            .unwrap_or_else(|| "OFF".to_string())
+    })
+    .unwrap_or_else(|| "OFF".to_string());
+    env.new_string(status).unwrap()
 }
 
 #[no_mangle]

@@ -1,46 +1,45 @@
 # EveryBoy
 
-A pure-Rust, multi-console Android emulator (`com.everyboy.app`) supporting:
+A pure-Rust + C++17, multi-console Android emulator (`com.everyboy.app`) featuring a skeuomorphic Newsstand-style wooden bookshelf library, editorial console wiki, transparent hardware logos, cross-console battery saves, and Pokémon GBA Wireless Link support.
+
+## Supported Consoles
 
 - **Game Boy (DMG)** — classic olive-green 4-shade LCD, transparent `Nintendo GAME BOY™` logo, and grayscale rendering
 - **Game Boy Pocket (GBP / MGB)** — metallic silver MGB-001 shell, transparent `GAME BOY pocket` logo, and `mgb_boot.bin` olive-silver LCD
-- **Game Boy Color (GBC)** — Atomic Purple translucent shell, transparent horizontal `GAME BOY COLOR` logo, and dual-mode `.gb`/`.gbc` support
+- **Game Boy Color (GBC)** — Atomic Purple translucent shell, transparent horizontal `GAME BOY COLOR` logo, and dual-mode `.gb`/`.gbc` support (`gbc_bios.bin`)
 - **Super Game Boy (SGB)** — Pocketvision-style portable TV shell (`POCKETVISION 25`), `JOYP` packet receiver, `4×4` RGB555 palettes, `MASK_EN` freeze buffer, `256×224` border renderer, SameBoy `Super SAMEBOY` default border, and 8 selectable built-in color palettes
 - **Super Game Boy 2 (SGB2)** — midnight-slate Pocketvision-style portable TV shell (`POCKETVISION 25S`) with dedicated `sgb2_boot.bin` support and the SameBoy `Super SAMEBOY 2` default border
-- **Game Boy Advance SP (GBA)** — Flame Red clamshell, transparent silver `GAME BOY ADVANCE®` logo, ARM7TDMI core, automatic hardware GB/GBC backward compatibility, and **experimental GBA Video** (32/64 MiB Matrix Memory) playback
+- **Game Boy Advance SP (GBA)** — anodized royal blue "Unhinged" CNC aluminum unibody shell, transparent silver `GAME BOY ADVANCE®` logo, ARM7TDMI core, retail + prototype BIOS support (`gba_bios.bin` / `gba_proto_bios.gba`), automatic hardware GB/GBC backward compatibility, **Pokémon Wireless Communication (AGB-015 RFU)** over Wi-Fi/hotspot, and **experimental GBA Video** (32/64 MiB Matrix Memory) playback
 
 No proprietary BIOS images or ROM files are bundled in this repository or the built APKs.
 
 ## Features
 
-- **Authentic BIOS startup:** Switching consoles immediately boots the real imported BIOS startup screen until a cartridge is inserted.
-- **Super Game Boy / SGB2:**
-  - Portable television shell inspired by vintage pocket TVs: glossy bezel with RGB ovals, `VHF / UHF` tuning scale, `CH CALL` dome button (`MENU`), `◁ TUNING ▷` rocker (`SELECT` / `START`), matte-black D-pad & `B`/`A` controls, and perforated dot-matrix speaker grille.
-  - Full `JOYP` serial packet decoder (`PAL01/23/03/12`, `ATTR_BLK/LIN/DIV/CHR`, `PAL_SET/TRN`, `ATTR_SET/TRN`, `CHR_TRN`, `PCT_TRN`, `MLT_REQ`, `MASK_EN`, `PAL_PRI`).
-  - Default `Super SAMEBOY` / `Super SAMEBOY 2` border (`256×224`), SameBoy-ported 200-frame intro animation & 7-note FM chord jingle, and 2-stage border fade transitions on custom game-uploaded borders.
-  - Built-in **SGB Color Palette** cycler (8 classic BGR555 presets) and **Border Mode** toggle (`256×224` full border / `160×144` cropped), persisted in `SharedPreferences`.
-- **Cross-console save compatibility:** All GB-family consoles (`DMG`, `GBP`, `GBC`, `SGB`, `SGB2`, and `GBA SP` GB/GBC compat mode) share unified `gb_<sha256>.sav` battery saves (with automatic legacy per-console save migration), so progress carries seamlessly between consoles. Native `.gba` cartridges use `gba_<sha256>.sav`.
-- **Automatic GBA SP backward compatibility:** Inserting a `.gb` or `.gbc` ROM on GBA SP automatically switches into embedded GB/GBC mode (no manual toggle); press `L` or `R` to toggle `10:9` pillarbox vs `3:2` wide aspect.
-- **Experimental GBA Video support:** Handles 32 MiB and 64 MiB Matrix Memory bank-switched movie cartridges, streams large ROMs directly to native Rust via file path to avoid JVM heap spikes, and skips battery save creation for video paks.
-- **Authentic console logos & typography:** Transparent RGBA console logos (`logo_dmg.png`, `logo_mgb.png`, `logo_gbc.png`, `logo_gba_sp.png`) paired with OFL fonts inspired by the original Game Boy console & packaging ([Fonts In Use #60930](https://fontsinuse.com/uses/60930/game-boy-logo-console-and-packaging)): `Lato Black Italic`, `Lato Bold`, and `Jost`.
-- **Manual BIOS Manager:** Import, verify (size, header, ARM vectors, SHA-256 fingerprint), replace, or remove console BIOS files privately on-device.
-- **Immersive UI & Audio:** Edge-to-edge fullscreen with hidden system bars, dark-glass bottom-sheet menu, optional LCD color correction and pixel grid overlay, 2× fast forward, persistent battery saves, and 48 kHz stereo audio.
-- **Debug-only FPS counter:** Live FPS pill shown in **Debug** builds only (`BuildConfig.DEBUG`) and completely excluded from **Release** builds.
+- **C++17 First-Startup Intro:** Animated `360×640` software-rendered splash (`libeveryboy_intro.so`) with 48 kHz stereo synthesized FM bell arpeggio & shimmer chime (tap anywhere to skip).
+- **Newsstand Wooden Bookshelf Library:** Skeuomorphic oak bookshelf home screen (`LibraryActivity`) displaying all 6 handhelds with live BIOS-ready status dots and a beveled wood-grain **`☰` Menu** button.
+- **Console Wiki (Long-Press):** Hold any handheld on the bookshelf to open an editorial wiki sheet detailing model codes, release dates, CPU/display/audio specs, hardware overview, and milestones.
+- **Clean Handheld Fronts & Top Bar:** Relocated all in-shell `MENU` buttons into a sleek floating top bar (`‹` back to library, console badge, and `☰` menu icon).
+- **Improved GBA Audio:** Fixed Channel 3 64-step dual-bank wave mode (`NR30` bit 5), live `NR12`/`NR22`/`NR42` volume updates, phase resets on trigger, `SOUNDCNT_H` PSG ratio handling, masked FIFO DMA addresses, and rebalanced PSG vs Direct Sound mixing.
+- **Pokémon GBA Wireless Link (AGB-015 RFU):** Two devices on the same Wi-Fi network or mobile hotspot running the same Pokémon GBA ROM (FireRed/LeafGreen/Emerald) can host, discover (`UDP 55110` broadcast), join by IP, and exchange RFU packets for Union Room / Direct Corner trading and battling.
+- **Import Battery (`.sav`) & Cross-Console Saves:** Override the active ROM's save directly from **Menu → Import Battery (.sav)**. All GB-family consoles (`DMG`, `GBP`, `GBC`, `SGB`, `SGB2`, and `GBA SP` GB/GBC compat mode) share unified `gb_<sha256>.sav` saves (with automatic legacy migration); native `.gba` cartridges use `gba_<sha256>.sav`.
+- **GBA Prototype BIOS Support:** Optionally import `gba_proto_bios.gba` (16 KB – 256 KB with valid ARM vectors) and toggle between retail `gba_bios.bin` and prototype BIOS right inside the menu.
+- **Debug-only FPS Counter:** Live FPS pill shown in **Debug** builds only (`BuildConfig.DEBUG`) and completely excluded from **Release** builds.
 
 ## Required BIOS Files
 
 Import your own legally dumped BIOS files on first launch (or later from **Menu → BIOS Manager**):
 
-| Console | Filename | Exact Size |
+| Console | Filename | Expected Size |
 |---|---|---|
 | Game Boy (DMG) | `dmg_rom.bin` | 256 bytes |
 | Game Boy Pocket (GBP / MGB) | `mgb_boot.bin` | 256 bytes |
-| Game Boy Color (GBC) | `cgb_boot.bin` | 2,304 bytes |
+| Game Boy Color (GBC) | `gbc_bios.bin` | 2,304 bytes |
 | Super Game Boy (SGB) | `sgb_boot.bin` | 256 bytes |
 | Super Game Boy 2 (SGB2) | `sgb2_boot.bin` | 256 bytes |
 | Game Boy Advance (GBA) | `gba_bios.bin` | 16,384 bytes |
+| GBA Prototype BIOS *(optional)* | `gba_proto_bios.gba` | 16 KB – 256 KB |
 
-At least one console BIOS is required to enter the emulator.
+At least one console BIOS is required to enter the library. Existing `cgb_boot.bin` imports on device are automatically migrated to `gbc_bios.bin`.
 
 ## Project Structure
 
@@ -54,15 +53,21 @@ EveryBoy/
 │   │       ├── sgb.rs          # ICD2 packet receiver, palettes, FM jingle, border fade
 │   │       ├── sgb_logo.rs     # SameBoy SGB intro animation logo (160×56)
 │   │       └── sgb_border.rs   # SameBoy default SGB/SGB2 border (256×224 SNES 4bpp)
-│   ├── gba-core/               # Pure-Rust GBA core (ARM7TDMI, PPU, APU, DMA, timers, saves, Matrix 64 MiB mapper)
+│   ├── gba-core/               # Pure-Rust GBA core (ARM7TDMI, PPU, APU, DMA, timers, saves, Matrix 64 MiB, RFU)
+│   │   └── src/rfu.rs          # AGB-015 Wireless Adapter over LAN UDP (port 55110)
 │   └── gbc-android/            # everyboy-android JNI bridge -> libeveryboy_android.so
-└── android/                    # Gradle + Kotlin Android host app (com.everyboy.app)
-    ├── build.gradle.kts        # AGP 8.10.1, Kotlin 2.0.21
-    ├── settings.gradle.kts
-    ├── gradle/wrapper/         # Gradle 8.11.1
+└── android/                    # Gradle + Kotlin + C++17 Android host app (com.everyboy.app)
     └── app/src/main/
         ├── AndroidManifest.xml
+        ├── cpp/                # CMakeLists.txt + everyboy_intro.cpp -> libeveryboy_intro.so
         ├── java/com/everyboy/app/
+        │   ├── SplashActivity.kt
+        │   ├── LibraryActivity.kt
+        │   ├── ConsoleWikiSheet.kt
+        │   ├── MainActivity.kt
+        │   ├── EveryBoyView.kt
+        │   ├── BiosManager.kt
+        │   └── BiosImportActivity.kt
         └── res/
             ├── drawable-nodpi/ # Transparent RGBA console logos (DMG, GBP, GBC, GBA)
             └── font/           # OFL fonts: lato_black_italic.ttf, lato_bold.ttf, jost.ttf
@@ -80,20 +85,18 @@ EveryBoy/
   ```bash
   cargo install cargo-ndk
   ```
-- **Android SDK** (`compileSdk 35`, `minSdk 24`) and **Android NDK** (tested with NDK `27.2.12479018`)
+- **Android SDK** (`compileSdk 35`, `minSdk 24`), **Android NDK** (`27.2.12479018`), and **CMake** `3.22.1`
 - **JDK 17 or JDK 21** (Gradle 8.11.1 is incompatible with newer JDKs such as JDK 25)
 
 ### 1. Configure Android SDK path
 
-Create `android/local.properties` pointing to your local Android SDK:
+Create `android/local.properties`:
 
 ```properties
 sdk.dir=/path/to/Android/Sdk
 ```
 
 ### 2. Build the Rust native libraries
-
-From the repository root:
 
 ```bash
 export ANDROID_NDK_HOME=/path/to/Android/Sdk/ndk/27.2.12479018
@@ -105,13 +108,7 @@ cargo ndk \
   build -p everyboy-android --release
 ```
 
-This generates:
-- `android/app/src/main/jniLibs/arm64-v8a/libeveryboy_android.so`
-- `android/app/src/main/jniLibs/armeabi-v7a/libeveryboy_android.so`
-
-### 3. Build Debug & Release APKs
-
-From `android/`:
+### 3. Build Debug & Release APKs (also compiles C++ `libeveryboy_intro.so`)
 
 ```bash
 cd android
@@ -121,8 +118,8 @@ export JAVA_HOME=/path/to/jdk-21   # or jdk-17
 ```
 
 Generated APKs:
-- **Debug (FPS counter enabled):** `android/app/build/outputs/apk/debug/app-debug.apk`
-- **Release (FPS counter disabled):** `android/app/build/outputs/apk/release/app-release-unsigned.apk` (configure your own signing key in `android/app/build.gradle.kts` or sign with `apksigner` before installing)
+- **Debug (FPS counter ON):** `android/app/build/outputs/apk/debug/app-debug.apk`
+- **Release (FPS counter OFF):** `android/app/build/outputs/apk/release/app-release-unsigned.apk` (sign with your own keystore before installing)
 
 ### 4. Install via ADB
 
