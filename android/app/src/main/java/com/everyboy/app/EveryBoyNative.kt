@@ -11,7 +11,6 @@ object EveryBoyNative {
     external fun validateSgb2Bios(biosBytes: ByteArray): Boolean
     external fun validateCgbBios(biosBytes: ByteArray): Boolean
     external fun validateGbaBios(biosBytes: ByteArray): Boolean
-    external fun validateGbaProtoBios(biosBytes: ByteArray): Boolean
 
     external fun initDmgBios(biosBytes: ByteArray): Boolean
     external fun initMgbBios(biosBytes: ByteArray): Boolean
@@ -19,8 +18,6 @@ object EveryBoyNative {
     external fun initSgb2Bios(biosBytes: ByteArray): Boolean
     external fun initCgbBios(biosBytes: ByteArray): Boolean
     external fun initGbaBios(biosBytes: ByteArray): Boolean
-    external fun initGbaProtoBios(biosBytes: ByteArray): Boolean
-    external fun setGbaUseProtoBios(useProto: Boolean)
 
     external fun setActiveConsole(consoleId: Int): Boolean
     external fun loadRom(consoleId: Int, romBytes: ByteArray): String

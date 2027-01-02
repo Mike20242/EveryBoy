@@ -374,10 +374,17 @@ impl Ppu {
                 [0x4D, 0x53, 0x3C, 0xFF],
                 [0x1F, 0x1F, 0x1F, 0xFF],
             ];
-            if self.dmg_palette_id == 1 {
-                POCKET_OLIVE[s]
-            } else {
-                PEA_GREEN[s]
+            // Iconic Game Boy Light (MGL-001) glowing mint-emerald EL backlight
+            const LIGHT_EL: [[u8; 4]; 4] = [
+                [0x4A, 0xFF, 0xB4, 0xFF],
+                [0x28, 0xCC, 0x8A, 0xFF],
+                [0x12, 0x84, 0x5C, 0xFF],
+                [0x08, 0x3A, 0x2A, 0xFF],
+            ];
+            match self.dmg_palette_id {
+                1 => POCKET_OLIVE[s],
+                2 => LIGHT_EL[s],
+                _ => PEA_GREEN[s],
             }
         } else {
             // Crisp Game Boy Pocket grayscale

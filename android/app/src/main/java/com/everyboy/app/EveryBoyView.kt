@@ -237,6 +237,8 @@ class EveryBoyView @JvmOverloads constructor(
         BitmapFactory.decodeResource(resources, R.drawable.logo_dmg)
     private val logoMgbBitmap: Bitmap? =
         BitmapFactory.decodeResource(resources, R.drawable.logo_mgb)
+    private val logoGblBitmap: Bitmap? =
+        BitmapFactory.decodeResource(resources, R.drawable.logo_gbl)
     private val logoGbcBitmap: Bitmap? =
         BitmapFactory.decodeResource(resources, R.drawable.logo_gbc)
     private val logoGbaBitmap: Bitmap? =
@@ -279,6 +281,9 @@ class EveryBoyView @JvmOverloads constructor(
     private var gbaSpAbWellShader: Shader? = null
     private var gbaSpSelDishShader: Shader? = null
     private var gbaSpStartDishShader: Shader? = null
+    private var gblShellShader: Shader? = null
+    private var gblBezelShader: Shader? = null
+    private var gblLayoutHash = 0
     private var gbaSpAbAngleDeg = 0f
     private val gbaSpAbWellRect = RectF()
     private var gbaSpLayoutHash = 0
@@ -342,7 +347,7 @@ class EveryBoyView @JvmOverloads constructor(
 
         when (consoleType) {
             ConsoleType.DMG -> computeDmgLayout()
-            ConsoleType.MGB -> computeMgbLayout()
+            ConsoleType.MGB, ConsoleType.GBL -> computeMgbLayout()
             ConsoleType.GBC -> computeGbcLayout()
             ConsoleType.SGB, ConsoleType.SGB2 -> computeSgbLayout()
             ConsoleType.GBA -> computeGbaLayout()
@@ -949,6 +954,7 @@ class EveryBoyView @JvmOverloads constructor(
         val backdrop = when (consoleType) {
             ConsoleType.DMG -> Color.parseColor("#8D8B84")
             ConsoleType.MGB -> Color.parseColor("#7D7F82")
+            ConsoleType.GBL -> Color.parseColor("#544527")
             ConsoleType.GBC -> Color.parseColor("#3E2D55")
             ConsoleType.SGB -> Color.parseColor("#44474D")
             ConsoleType.SGB2 -> Color.parseColor("#2A394D")
@@ -963,6 +969,7 @@ class EveryBoyView @JvmOverloads constructor(
         when (consoleType) {
             ConsoleType.DMG -> drawDmgConsole(canvas)
             ConsoleType.MGB -> drawMgbConsole(canvas)
+            ConsoleType.GBL -> drawGblConsole(canvas)
             ConsoleType.GBC -> drawGbcConsole(canvas)
             ConsoleType.SGB, ConsoleType.SGB2 -> drawSgbConsole(canvas)
             ConsoleType.GBA -> drawGbaConsole(canvas)
@@ -1380,6 +1387,160 @@ class EveryBoyView @JvmOverloads constructor(
         drawFlatPillControl(canvas, startRect, "START", (currentMask and 0x80) != 0, "#2C2E31", "#17181A", "#2E3033")
 
         // Iconic circular dot-matrix speaker grille in bottom-right corner
+        drawMgbSpeakerDots(canvas)
+    }
+
+    // ==================== 1B. GAME BOY LIGHT (MGL-001, GOLD EL BACKLIGHT) ====================
+
+    private fun drawGblConsole(canvas: Canvas) {
+        val sw = shellRect.width()
+        val sh = shellRect.height()
+        val path = buildClassicShellPath(shellRect)
+
+        // Metallic brushed gold MGL-001 shell (matches reference photo; cached shaders)
+        val gblHash = (shellRect.left.toBits() * 31) xor (shellRect.top.toBits() * 17) xor
+            (shellRect.right.toBits() * 13) xor (bezelRect.bottom.toBits())
+        if (gblHash != gblLayoutHash) {
+            gblLayoutHash = gblHash
+            gblShellShader = LinearGradient(
+                shellRect.left, shellRect.top, shellRect.right, shellRect.bottom,
+                intArrayOf(
+                    Color.parseColor("#BFA76F"),
+                    Color.parseColor("#AE945B"),
+                    Color.parseColor("#927946"),
+                    Color.parseColor("#735C31")
+                ),
+                floatArrayOf(0f, 0.28f, 0.72f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            gblBezelShader = LinearGradient(
+                bezelRect.left, bezelRect.top, bezelRect.right, bezelRect.bottom,
+                intArrayOf(Color.parseColor("#131417"), Color.parseColor("#060708")),
+                null, Shader.TileMode.CLAMP
+            )
+        }
+        fillPaint.alpha = 255
+        fillPaint.shader = gblShellShader
+        canvas.drawPath(path, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.argb(115, 248, 228, 178)
+        strokePaint.strokeWidth = 2f
+        canvas.drawPath(path, strokePaint)
+
+        // Subtle top-left "OFF • • • ON / LIGHT" slide switch embossing
+        val topLblY = shellRect.top + (bezelRect.top - shellRect.top) * 0.62f
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.typeface = gbFuturaFont
+        textPaint.textSize = (sh * 0.0145f).coerceAtLeast(8.5f)
+        textPaint.color = Color.parseColor("#4F4023")
+        canvas.drawText("OFF  ▸ ▸ ▸  ON / LIGHT", bezelRect.left + sw * 0.01f, topLblY, textPaint)
+
+        // Pure jet-black glossy bezel with rounded bottom-right corner
+        val bezelPath = buildClassicShellPath(bezelRect)
+        fillPaint.shader = gblBezelShader
+        canvas.drawPath(bezelPath, fillPaint)
+        fillPaint.shader = null
+        strokePaint.color = Color.argb(95, 232, 204, 140)
+        strokePaint.strokeWidth = 1.6f
+        canvas.drawPath(bezelPath, strokePaint)
+
+        // Shift LCD slightly right inside the black bezel to match the reference photo's left POWER LED margin
+        val savedLeft = screenRect.left
+        val savedRight = screenRect.right
+        val savedOuterLeft = screenOuterRect.left
+        val savedOuterRight = screenOuterRect.right
+        val sW = screenRect.width()
+        val targetLeft = bezelRect.left + bezelRect.width() * 0.165f
+        val targetRight = (targetLeft + sW).coerceAtMost(bezelRect.right - bezelRect.width() * 0.065f)
+        val actualShift = targetLeft - savedLeft
+        val drawShift = if (targetRight == targetLeft + sW) actualShift else (bezelRect.right - bezelRect.width() * 0.065f - sW) - savedLeft
+        screenRect.offset(drawShift, 0f)
+        screenOuterRect.offset(drawShift, 0f)
+
+        // Glowing mint-emerald EL backlit LCD
+        drawLcdCommon(canvas, "#4AFFB4", "#28CC8A", "#083A2A")
+
+        if (biosAvailable) {
+            strokePaint.color = Color.argb(95, 76, 255, 182)
+            strokePaint.strokeWidth = 3.5f
+            canvas.drawRect(screenRect, strokePaint)
+        }
+
+        // Left-side red POWER LED + wave arcs + "POWER" label inside the black bezel margin
+        val ledX = (bezelRect.left + screenOuterRect.left) * 0.46f
+        val ledY = screenRect.top + screenRect.height() * 0.20f
+        val ledR = (sw * 0.017f).coerceAtLeast(5f)
+        if (biosAvailable) {
+            fillPaint.color = Color.argb(110, 255, 45, 38)
+            canvas.drawCircle(ledX, ledY, ledR * 2.1f, fillPaint)
+            fillPaint.color = Color.parseColor("#FF2E26")
+        } else {
+            fillPaint.color = Color.parseColor("#4E1E1D")
+        }
+        canvas.drawCircle(ledX, ledY, ledR, fillPaint)
+        strokePaint.color = Color.argb(190, 220, 224, 228)
+        strokePaint.strokeWidth = (ledR * 0.28f).coerceAtLeast(1.3f)
+        for (i in 1..2) {
+            val ar = ledR * (1.25f + i * 0.72f)
+            tempRect.set(ledX - ar, ledY - ar, ledX + ar, ledY + ar)
+            canvas.drawArc(tempRect, -32f, 64f, false, strokePaint)
+        }
+        textPaint.color = Color.argb(215, 220, 224, 228)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = gbFuturaFont
+        textPaint.textSize = (bezelRect.width() * 0.021f).coerceAtLeast(7.5f)
+        canvas.drawText("POWER", ledX, ledY + ledR * 2.65f, textPaint)
+
+        // Bottom-left aligned transparent GAME BOY LIGHT logo inside black bezel footer
+        val gblBmp = logoGblBitmap
+        if (gblBmp != null) {
+            val footerH = (bezelRect.bottom - screenOuterRect.bottom).coerceAtLeast(16f)
+            drawBitmapFitLeft(
+                canvas,
+                gblBmp,
+                screenOuterRect.left - sw * 0.01f,
+                screenOuterRect.bottom + footerH * 0.50f,
+                screenOuterRect.width() * 0.76f,
+                footerH * 0.42f
+            )
+        }
+
+        // Restore shared screenRect coordinates
+        screenRect.set(savedLeft, screenRect.top, savedRight, screenRect.bottom)
+        screenOuterRect.set(savedOuterLeft, screenOuterRect.top, savedOuterRight, screenOuterRect.bottom)
+
+        // Centered embossed gold "Nintendo" oval pill beneath bezel
+        val ninY = bezelRect.bottom + (menuPillRect.centerY() - bezelRect.bottom).coerceAtLeast(sh * 0.042f)
+        val ninW = sw * 0.28f
+        val ninH = (sh * 0.032f).coerceIn(18f, 28f)
+        tempRect.set(shellRect.centerX() - ninW / 2f, ninY - ninH / 2f, shellRect.centerX() + ninW / 2f, ninY + ninH / 2f)
+        strokePaint.color = Color.parseColor("#5F4B26")
+        strokePaint.strokeWidth = 2f
+        canvas.drawRoundRect(tempRect, ninH / 2f, ninH / 2f, strokePaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.color = Color.parseColor("#5C4825")
+        textPaint.typeface = gbUiBoldFont
+        textPaint.textSize = ninH * 0.56f
+        canvas.drawText("Nintendo", tempRect.centerX(), tempRect.centerY() + textPaint.textSize * 0.35f, textPaint)
+
+        // Glossy dark charcoal-indigo D-pad (clean, no outer dots)
+        drawDpad(canvas, Color.argb(95, 42, 30, 12), "#242838", "#0A0C12", "#4BF2AC")
+
+        // Glossy dark B / A buttons with embossed letters ON the button caps
+        drawColoredRoundButton(canvas, btnBCenter.x, btnBCenter.y, abRadius, "#282C3C", "#090B10", (currentMask and 0x20) != 0)
+        drawColoredRoundButton(canvas, btnACenter.x, btnACenter.y, abRadius, "#282C3C", "#090B10", (currentMask and 0x10) != 0)
+        textPaint.color = Color.argb(135, 165, 175, 195)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textPaint.textSize = abRadius * 0.80f
+        canvas.drawText("B", btnBCenter.x, btnBCenter.y + textPaint.textSize * 0.34f, textPaint)
+        canvas.drawText("A", btnACenter.x, btnACenter.y + textPaint.textSize * 0.34f, textPaint)
+
+        // Slim horizontal dark SELECT / START pills with embossed gold labels underneath
+        drawFlatPillControl(canvas, selectRect, "SELECT", (currentMask and 0x40) != 0, "#242836", "#0A0C12", "#4D3D20")
+        drawFlatPillControl(canvas, startRect, "START", (currentMask and 0x80) != 0, "#242836", "#0A0C12", "#4D3D20")
+
+        // Circular perforated dot-matrix speaker grille in bottom-right corner
         drawMgbSpeakerDots(canvas)
     }
 

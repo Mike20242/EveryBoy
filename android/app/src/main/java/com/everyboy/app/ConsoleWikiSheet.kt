@@ -112,7 +112,7 @@ object ConsoleWikiSheet {
                 "Superseded later in 1998 by the Game Boy Color."
             ),
             wikiSource = "en.wikipedia.org/wiki/Game_Boy#Game_Boy_Light",
-            isPlaceholder = true
+            isPlaceholder = false
         ),
         "GBC" to Entry(
             id = "GBC",
@@ -266,6 +266,7 @@ object ConsoleWikiSheet {
         val key = when (console) {
             ConsoleType.DMG -> "DMG"
             ConsoleType.MGB -> "MGB"
+            ConsoleType.GBL -> "GBL"
             ConsoleType.GBC -> "GBC"
             ConsoleType.SGB -> "SGB"
             ConsoleType.SGB2 -> "SGB2"

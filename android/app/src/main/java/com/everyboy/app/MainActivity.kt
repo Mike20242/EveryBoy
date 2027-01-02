@@ -13,6 +13,7 @@ import android.text.InputType
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -116,6 +117,12 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         audioPlayer.muted = prefs.getBoolean("muted", false)
 
         setContentView(everyBoyView)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                onBackTapped()
+            }
+        })
 
         ViewCompat.setOnApplyWindowInsetsListener(everyBoyView) { v, insets ->
             // Use display cutout insets only so the hidden navigation bar leaves zero blank gap.
@@ -320,7 +327,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                 "gba" -> if (activeConsole.isGbaFamily) activeConsole else ConsoleType.GBA
                 "gb", "gbc" -> {
                     when (activeConsole) {
-                        ConsoleType.DMG, ConsoleType.MGB, ConsoleType.SGB, ConsoleType.SGB2 -> {
+                        ConsoleType.DMG, ConsoleType.MGB, ConsoleType.GBL, ConsoleType.SGB, ConsoleType.SGB2 -> {
                             if (isCgbOnly) {
                                 Toast.makeText(
                                     this,
@@ -659,6 +666,8 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         })
         finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
     }
 
     override fun onScreenTapped() {
@@ -678,6 +687,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             subtitle = when (activeConsole) {
                 ConsoleType.DMG -> "Load .gb or dual-mode .gbc ROM on Game Boy"
                 ConsoleType.MGB -> "Load .gb or dual-mode .gbc ROM on Game Boy Pocket"
+                ConsoleType.GBL -> "Load .gb or dual-mode .gbc ROM on Game Boy Light"
                 ConsoleType.SGB -> "Load .gb / SGB-enhanced ROM on Super Game Boy"
                 ConsoleType.SGB2 -> "Load .gb / SGB-enhanced ROM on Super Game Boy 2"
                 ConsoleType.GBC -> "Load .gbc or .gb ROM on Game Boy Color"
@@ -738,23 +748,6 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                     badgeAccent = if (wStatus == "OFF") Color.parseColor("#2475CF") else Color.parseColor("#3DDC84")
                 ) {
                     showWirelessDialog()
-                }
-            }
-            if (!everyBoyView.compatMode160x144 && BiosManager.isInstalled(this, BiosManager.Slot.GBA_PROTO)) {
-                val useProto = prefs.getBoolean("gba_use_proto_bios", false)
-                actions += ModernMenuSheet.MenuAction(
-                    icon = "🧪",
-                    title = "GBA Prototype BIOS",
-                    subtitle = if (useProto) "Using gba_proto_bios.gba" else "Using retail gba_bios.bin",
-                    toggleState = useProto
-                ) {
-                    val next = !useProto
-                    prefs.edit().putBoolean("gba_use_proto_bios", next).apply()
-                    stopEmuLoop()
-                    saveBatteryRamIfNeeded()
-                    EveryBoyNative.setGbaUseProtoBios(next)
-                    if (everyBoyView.romLoaded) loadBatteryRamIfExists()
-                    startEmuLoop()
                 }
             }
             if (everyBoyView.romLoaded && EveryBoyNative.isGbaVideoActive()) {

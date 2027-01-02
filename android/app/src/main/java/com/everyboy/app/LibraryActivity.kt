@@ -110,9 +110,9 @@ private object LibraryCatalog {
         ),
         LibraryItem(
             id = "GBL", box = ConsoleBox.GB, shortName = "GB Light", fullName = "Game Boy Light",
-            consoleType = null, badgeNote = "JP • SOON",
-            bodyTop = "#CFCBC0", bodyBot = "#8E8B82", bezelHex = "#485258",
-            screenHex = "#57D2C6", accentHex = "#3A4248"
+            consoleType = ConsoleType.GBL, badgeNote = "JP",
+            bodyTop = "#C2AA72", bodyBot = "#7B6538", bezelHex = "#0B0D10",
+            screenHex = "#48F5AE", accentHex = "#1A1C24"
         ),
         LibraryItem(
             id = "GBC", box = ConsoleBox.GB, shortName = "GBC", fullName = "Game Boy Color",

@@ -11,8 +11,7 @@ pub mod timer;
 
 pub use apu::SAMPLE_RATE;
 pub use bios::{
-    validate_gba_bios, validate_gba_proto_bios, GbaRomHeader, GBA_BIOS_SIZE,
-    STANDARD_GBA_ROM_LIMIT,
+    validate_gba_bios, GbaRomHeader, GBA_BIOS_SIZE, STANDARD_GBA_ROM_LIMIT,
 };
 pub use ppu::{FRAMEBUFFER_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH};
 

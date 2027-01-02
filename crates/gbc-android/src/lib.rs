@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use gba_core::{
-    validate_gba_bios, validate_gba_proto_bios, GbaEmulator, GBA_BIOS_SIZE,
+    validate_gba_bios, GbaEmulator,
     FRAMEBUFFER_BYTES as GBA_FB_BYTES, SCREEN_HEIGHT as GBA_H, SCREEN_WIDTH as GBA_W,
 };
 use gbc_core::{
@@ -15,7 +15,8 @@ use jni::JNIEnv;
 
 /// Active console identifiers shared with Kotlin `ConsoleType`.
 /// 0 = GB (DMG), 1 = GBC, 2 = GBA SP, 3 = GBP (MGB), 4 = SGB, 5 = SGB2,
-/// 6 = Original GBA (AGB-001), 7 = Game Boy Micro (OXY-001, no GB/GBC compat)
+/// 6 = Original GBA (AGB-001), 7 = Game Boy Micro (OXY-001, no GB/GBC compat),
+/// 8 = Game Boy Light (MGL-001)
 const CONSOLE_DMG: jint = 0;
 const CONSOLE_GBC: jint = 1;
 const CONSOLE_GBA: jint = 2;
@@ -24,6 +25,7 @@ const CONSOLE_SGB: jint = 4;
 const CONSOLE_SGB2: jint = 5;
 const CONSOLE_GBA_OG: jint = 6;
 const CONSOLE_GBA_MICRO: jint = 7;
+const CONSOLE_GBL: jint = 8;
 
 #[inline]
 fn is_gba_console(id: jint) -> bool {
@@ -48,8 +50,6 @@ struct EveryBoyState {
     sgb2_bios: Option<Vec<u8>>,
     cgb_bios: Option<Vec<u8>>,
     gba_bios: Option<Vec<u8>>,
-    gba_proto_bios: Option<Vec<u8>>,
-    gba_use_proto_bios: bool,
     muted: bool,
     color_correction: bool,
 }
@@ -67,26 +67,20 @@ impl EveryBoyState {
             sgb2_bios: None,
             cgb_bios: None,
             gba_bios: None,
-            gba_proto_bios: None,
-            gba_use_proto_bios: false,
             muted: false,
             color_correction: true,
         }
     }
 
     fn active_gba_bios(&self) -> Option<Vec<u8>> {
-        if self.gba_use_proto_bios {
-            self.gba_proto_bios.clone().or_else(|| self.gba_bios.clone())
-        } else {
-            self.gba_bios.clone().or_else(|| self.gba_proto_bios.clone())
-        }
+        self.gba_bios.clone()
     }
 
     #[inline]
     fn using_gb_core(&self) -> bool {
         matches!(
             self.active_console,
-            CONSOLE_DMG | CONSOLE_MGB | CONSOLE_GBC | CONSOLE_SGB | CONSOLE_SGB2
+            CONSOLE_DMG | CONSOLE_MGB | CONSOLE_GBL | CONSOLE_GBC | CONSOLE_SGB | CONSOLE_SGB2
         ) || (is_gba_console(self.active_console) && self.gba_compat_mode)
     }
 
@@ -108,6 +102,12 @@ impl EveryBoyState {
                     return Err("Missing mgb_boot.bin — import it in BIOS Manager first.".to_string());
                 };
                 GbEmulator::with_mgb_bios(bios)?
+            }
+            CONSOLE_GBL => {
+                let Some(bios) = self.mgb_bios.clone().or_else(|| self.dmg_bios.clone()) else {
+                    return Err("Missing mgb_boot.bin or dmg_rom.bin — import it in BIOS Manager first.".to_string());
+                };
+                GbEmulator::with_gbl_bios(bios)?
             }
             CONSOLE_SGB => {
                 let Some(bios) = self.sgb_bios.clone() else {
@@ -391,7 +391,7 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_setActiveConsole<'lo
         s.active_console = console_id;
         s.gba_compat_mode = false;
         match console_id {
-            CONSOLE_DMG | CONSOLE_MGB | CONSOLE_SGB | CONSOLE_SGB2 | CONSOLE_GBC => {
+            CONSOLE_DMG | CONSOLE_MGB | CONSOLE_GBL | CONSOLE_SGB | CONSOLE_SGB2 | CONSOLE_GBC => {
                 if let Ok(emu) = s.build_gb_for_console(console_id) {
                     s.gb = Some(emu);
                     return JNI_TRUE;
@@ -443,7 +443,7 @@ fn load_rom_bytes_internal<'local>(
     let result = with_state(|s| {
         s.active_console = console_id;
         match console_id {
-            CONSOLE_DMG | CONSOLE_MGB | CONSOLE_SGB | CONSOLE_SGB2 | CONSOLE_GBC => {
+            CONSOLE_DMG | CONSOLE_MGB | CONSOLE_GBL | CONSOLE_SGB | CONSOLE_SGB2 | CONSOLE_GBC => {
                 s.gba_compat_mode = false;
                 let mut emu = s.build_gb_for_console(console_id)?;
                 let title = emu.load_rom(bytes)?;
@@ -491,7 +491,7 @@ fn load_rom_bytes_internal<'local>(
 
                 s.gba_compat_mode = false;
                 let Some(bios) = s.active_gba_bios() else {
-                    return Err("Missing gba_bios.bin / gba_proto_bios.gba — import it in BIOS Manager first.".to_string());
+                    return Err("Missing gba_bios.bin — import it in BIOS Manager first.".to_string());
                 };
                 let mut emu = GbaEmulator::with_bios(bios)?;
                 emu.set_muted(s.muted);
@@ -825,73 +825,6 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_setSgbBuiltinPalette
         if s.using_sgb_frame() {
             if let Some(ref mut gb) = s.gb {
                 gb.set_sgb_builtin_palette(palette_idx.max(0) as usize);
-            }
-        }
-    });
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_validateGbaProtoBios<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    bios_bytes: JByteArray<'local>,
-) -> jboolean {
-    let Ok(bytes) = env.convert_byte_array(bios_bytes) else {
-        return JNI_FALSE;
-    };
-    if validate_gba_proto_bios(&bytes).is_ok() {
-        JNI_TRUE
-    } else {
-        JNI_FALSE
-    }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_initGbaProtoBios<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    bios_bytes: JByteArray<'local>,
-) -> jboolean {
-    let Ok(bytes) = env.convert_byte_array(bios_bytes) else {
-        return JNI_FALSE;
-    };
-    if validate_gba_proto_bios(&bytes).is_err() {
-        return JNI_FALSE;
-    }
-    let slice = bytes[..GBA_BIOS_SIZE].to_vec();
-    with_state(|s| {
-        s.gba_proto_bios = Some(slice);
-        let should_init = is_gba_console(s.active_console)
-            && s.gba_use_proto_bios
-            && !s.gba.as_ref().map(|e| e.rom_loaded).unwrap_or(false)
-            && !s.gba_compat_mode;
-        if should_init {
-            if let Some(bios) = s.active_gba_bios() {
-                if let Ok(mut emu) = GbaEmulator::with_bios(bios) {
-                    emu.set_muted(s.muted);
-                    emu.set_color_correction(s.color_correction);
-                    s.gba = Some(emu);
-                }
-            }
-        }
-        JNI_TRUE
-    })
-    .unwrap_or(JNI_FALSE)
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_setGbaUseProtoBios<'local>(
-    _env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    use_proto: jboolean,
-) {
-    with_state(|s| {
-        s.gba_use_proto_bios = use_proto != JNI_FALSE;
-        if is_gba_console(s.active_console) && !s.gba_compat_mode {
-            if let Some(bios) = s.active_gba_bios() {
-                if let Some(ref mut gba) = s.gba {
-                    let _ = gba.set_bios(bios);
-                }
             }
         }
     });

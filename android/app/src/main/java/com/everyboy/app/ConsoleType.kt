@@ -27,6 +27,15 @@ enum class ConsoleType(
         screenHeight = 144,
         biosFileName = "mgb_boot.bin"
     ),
+    GBL(
+        id = 8,
+        shortName = "GBL",
+        fullName = "Game Boy Light",
+        romExtHint = ".GB ROM",
+        screenWidth = 160,
+        screenHeight = 144,
+        biosFileName = "mgb_boot.bin"
+    ),
     GBC(
         id = 1,
         shortName = "GBC",
@@ -83,7 +92,7 @@ enum class ConsoleType(
     );
 
     val isSgb: Boolean get() = this == SGB || this == SGB2
-    val isDmgFamily: Boolean get() = this == DMG || this == MGB || this == SGB || this == SGB2
+    val isDmgFamily: Boolean get() = this == DMG || this == MGB || this == GBL || this == SGB || this == SGB2
     val isGbaFamily: Boolean get() = this == GBA || this == GBA_OG || this == GBA_MICRO
     val isLandscape: Boolean get() = this == GBA_OG || this == GBA_MICRO
     val supportsGbGbcCompat: Boolean get() = this == GBA || this == GBA_OG

@@ -9,7 +9,7 @@ The Newsstand-style wooden bookshelf groups every console into **3 collector box
 ### GB Box
 - **Game Boy (DMG)** — classic olive-green 4-shade LCD, transparent `Nintendo GAME BOY™` logo, and grayscale rendering
 - **Game Boy Pocket (GBP / MGB)** — metallic silver MGB-001 shell, transparent `GAME BOY pocket` logo, and `mgb_boot.bin` olive-silver LCD
-- **Game Boy Light (MGL-001)** *(placeholder)* — Japan-exclusive EL-backlit revision (wiki & shelf entry included; emulation coming soon)
+- **Game Boy Light (MGL-001)** — Japan-exclusive metallic gold shell with jet-black bezel, left-side `POWER` LED, transparent `GAME BOY LIGHT` logo (`logo_gbl.png`), and glowing mint-emerald EL backlit LCD (shares `mgb_boot.bin` / `dmg_rom.bin`)
 - **Game Boy Color (GBC)** — Atomic Purple translucent shell, transparent horizontal `GAME BOY COLOR` logo, and dual-mode `.gb`/`.gbc` support (`gbc_bios.bin`)
 
 ### SNES Box
@@ -17,7 +17,7 @@ The Newsstand-style wooden bookshelf groups every console into **3 collector box
 - **Super Game Boy 2 (SGB2)** — midnight-slate Pocketvision-style portable TV shell (`POCKETVISION 25S`) with dedicated `sgb2_boot.bin` support and the SameBoy `Super SAMEBOY 2` default border
 
 ### GBA Box
-All three GBA models share `gba_bios.bin` (and optional `gba_proto_bios.gba`), ARM7TDMI core, 10-bit AGB-001 audio mixer, **Pokémon Wireless Communication (AGB-015 RFU)** over Wi-Fi/hotspot, and **experimental GBA Video** (32/64 MiB Matrix Memory) playback:
+All three GBA models share `gba_bios.bin`, ARM7TDMI core, 10-bit AGB-001 audio mixer, **Pokémon Wireless Communication (AGB-015 RFU)** over Wi-Fi/hotspot, and **experimental GBA Video** (32/64 MiB Matrix Memory) playback:
 - **Game Boy Advance (AGB-001)** — automatic **landscape** Indigo ergonomic shell with light-gray bumper grips & `L`/`R` triggers, official transparent `logo_gba.png`, and automatic hardware GB/GBC backward compatibility
 - **Game Boy Advance SP (GBA SP)** — portrait anodized royal blue "Unhinged" CNC aluminum unibody shell, official transparent silver/gold `logo_gba_sp.png`, and automatic hardware GB/GBC backward compatibility
 - **Game Boy Micro (OXY-001)** — automatic **landscape** brushed-silver faceplate shell with glossy black controls, lowercase `a`/`b` buttons, backlit chrome `SELECT`/`START` pills, and **GBA-only** cartridge support (no GB/GBC hardware backward compatibility)
@@ -29,7 +29,7 @@ No proprietary BIOS images or ROM files are bundled in this repository or the bu
 Detailed guides are available in `docs/`:
 
 - **[Architecture](docs/ARCHITECTURE.md)** — How the Android UI, C++17 intro, JNI bridge, and Rust cores work together.
-- **[BIOS Setup Guide](docs/BIOS_SETUP.md)** — Required/optional BIOS files, validation rules, `gbc_bios.bin` migration, and `gba_proto_bios.gba` switching.
+- **[BIOS Setup Guide](docs/BIOS_SETUP.md)** — Required/optional BIOS files, validation rules, and `gbc_bios.bin` migration.
 - **[Saves & Pokémon Wireless Link](docs/SAVES_AND_WIRELESS.md)** — Cross-console saves, **Import Battery (`.sav`)**, and two-phone AGB-015 RFU wireless setup.
 - **[Building & Exporting](docs/BUILDING.md)** — Full Rust, C++ CMake, Debug/Release APK, signing, and ADB install instructions.
 
@@ -44,7 +44,7 @@ Detailed guides are available in `docs/`:
 - **Improved GBA Audio:** Hardware-accurate 10-bit AGB-001 mixer (`GBATEK` / `mGBA` scaling) with Channel 3 64-step dual-bank wave mode (`NR30` bit 5), live `NR12`/`NR22`/`NR42` volume updates, phase resets on trigger, `4×` anti-aliased square waves, boxcar-averaged noise LFSR, `SOUNDBIAS` clamping, DC blocker, and `~14.5 kHz` RC low-pass filter.
 - **Pokémon GBA Wireless Link (AGB-015 RFU):** Two devices on the same Wi-Fi network or mobile hotspot running the same Pokémon GBA ROM (FireRed/LeafGreen/Emerald) can host, discover (`UDP 55110` broadcast), join by IP, and exchange RFU packets for Union Room / Direct Corner trading and battling.
 - **Import Battery (`.sav`) & Cross-Console Saves:** Override the active ROM's save directly from **Menu → Import Battery (.sav)**. All GB-family consoles (`DMG`, `GBP`, `GBC`, `SGB`, `SGB2`, and `GBA`/`GBA SP` GB/GBC compat mode) share unified `gb_<sha256>.sav` saves (with automatic legacy migration); native `.gba` cartridges share `gba_<sha256>.sav` across `GBA`, `GBA SP`, and `Game Boy Micro`.
-- **GBA Prototype BIOS Support:** Optionally import `gba_proto_bios.gba` (16 KB – 256 KB with valid ARM vectors) and toggle between retail `gba_bios.bin` and prototype BIOS right inside the menu.
+- **Smooth Slide-Right Exit Transition:** Returning from any console to the bookshelf plays a crisp slide-right animation.
 - **Debug-only FPS Counter:** Live FPS pill shown in **Debug** builds only (`BuildConfig.DEBUG`) and disabled in **Release** builds.
 
 ## Required BIOS Files
@@ -59,7 +59,6 @@ Import your own legally dumped BIOS files on first launch (or later from the boo
 | Super Game Boy (SGB) | `sgb_boot.bin` | 256 bytes |
 | Super Game Boy 2 (SGB2) | `sgb2_boot.bin` | 256 bytes |
 | GBA / GBA SP / Game Boy Micro | `gba_bios.bin` | 16,384 bytes |
-| GBA Prototype BIOS *(optional)* | `gba_proto_bios.gba` | 16 KB – 256 KB |
 
 At least one console BIOS is required to enter the library. Existing `cgb_boot.bin` imports on device are automatically migrated to `gbc_bios.bin`.
 
@@ -91,7 +90,7 @@ EveryBoy/
         │   ├── BiosManager.kt
         │   └── BiosImportActivity.kt
         └── res/
-            ├── drawable-nodpi/ # Transparent RGBA logos (logo_dmg, logo_mgb, logo_gbc, logo_gba, logo_gba_sp)
+            ├── drawable-nodpi/ # Transparent RGBA logos (logo_dmg, logo_mgb, logo_gbl, logo_gbc, logo_gba, logo_gba_sp)
             └── font/           # OFL fonts: lato_black_italic.ttf, lato_bold.ttf, jost.ttf
 ```
 

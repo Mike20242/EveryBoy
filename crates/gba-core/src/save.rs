@@ -18,7 +18,9 @@ enum FlashState {
     Ready,
     Cmd1,
     Cmd2,
-    EraseReady,
+    EraseCmd0,
+    EraseCmd1,
+    EraseCmd2,
     WriteByte,
     SetBank,
 }
@@ -156,6 +158,9 @@ impl SaveMemory {
             FlashState::Cmd1 => {
                 if offset == 0x2AAA && val == 0x55 {
                     self.flash_state = FlashState::Cmd2;
+                } else if val == 0xF0 {
+                    self.flash_id_mode = false;
+                    self.flash_state = FlashState::Ready;
                 } else {
                     self.flash_state = FlashState::Ready;
                 }
@@ -172,7 +177,7 @@ impl SaveMemory {
                             self.flash_state = FlashState::Ready;
                         }
                         0x80 => {
-                            self.flash_state = FlashState::EraseReady;
+                            self.flash_state = FlashState::EraseCmd0;
                         }
                         0xA0 => {
                             self.flash_state = FlashState::WriteByte;
@@ -188,14 +193,31 @@ impl SaveMemory {
                     self.flash_state = FlashState::Ready;
                 }
             }
-            FlashState::EraseReady => {
+            FlashState::EraseCmd0 => {
                 if offset == 0x5555 && val == 0xAA {
-                    self.flash_state = FlashState::Cmd1;
-                } else if offset == 0x5555 && val == 0x10 {
+                    self.flash_state = FlashState::EraseCmd1;
+                } else if val == 0xF0 {
+                    self.flash_id_mode = false;
+                    self.flash_state = FlashState::Ready;
+                } else {
+                    self.flash_state = FlashState::Ready;
+                }
+            }
+            FlashState::EraseCmd1 => {
+                if offset == 0x2AAA && val == 0x55 {
+                    self.flash_state = FlashState::EraseCmd2;
+                } else if val == 0xF0 {
+                    self.flash_id_mode = false;
+                    self.flash_state = FlashState::Ready;
+                } else {
+                    self.flash_state = FlashState::Ready;
+                }
+            }
+            FlashState::EraseCmd2 => {
+                if offset == 0x5555 && val == 0x10 {
                     // Chip erase
                     self.data.fill(0xFF);
                     self.dirty = true;
-                    self.flash_state = FlashState::Ready;
                 } else if val == 0x30 {
                     // 4 KiB sector erase
                     let bank_base = if self.save_type == SaveType::Flash128K {
@@ -207,10 +229,10 @@ impl SaveMemory {
                     let end = (sector + 0x1000).min(self.data.len());
                     self.data[sector..end].fill(0xFF);
                     self.dirty = true;
-                    self.flash_state = FlashState::Ready;
-                } else {
-                    self.flash_state = FlashState::Ready;
+                } else if val == 0xF0 {
+                    self.flash_id_mode = false;
                 }
+                self.flash_state = FlashState::Ready;
             }
         }
     }

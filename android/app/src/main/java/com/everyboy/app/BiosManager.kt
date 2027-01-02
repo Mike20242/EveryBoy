@@ -62,15 +62,6 @@ object BiosManager {
             sizeSpec = "16,384 bytes (16 KB)",
             description = "Retail GBA system BIOS (ARM exception vectors, SWI routines & GBA Video).",
             requiredSize = 16384
-        ),
-        GBA_PROTO(
-            fileName = "gba_proto_bios.gba",
-            displayTitle = "GBA Prototype BIOS (Optional)",
-            sizeSpec = "16 KB – 256 KB (.gba)",
-            description = "Prototype GBA BIOS ROM image (selectable in GBA menu when imported).",
-            requiredSize = 16384,
-            maxSize = 256 * 1024,
-            optional = true
         )
     }
 
@@ -98,12 +89,13 @@ object BiosManager {
     fun hasConsoleBios(context: Context, console: ConsoleType): Boolean = when (console) {
         ConsoleType.DMG -> isInstalled(context, Slot.DMG)
         ConsoleType.MGB -> isInstalled(context, Slot.MGB)
+        ConsoleType.GBL -> isInstalled(context, Slot.MGB) || isInstalled(context, Slot.DMG)
         ConsoleType.GBC -> isInstalled(context, Slot.GBC)
         ConsoleType.SGB -> isInstalled(context, Slot.SGB)
         ConsoleType.SGB2 -> isInstalled(context, Slot.SGB2)
         ConsoleType.GBA,
         ConsoleType.GBA_OG,
-        ConsoleType.GBA_MICRO -> isInstalled(context, Slot.GBA) || isInstalled(context, Slot.GBA_PROTO)
+        ConsoleType.GBA_MICRO -> isInstalled(context, Slot.GBA)
     }
 
     fun hasAnyCoreBios(context: Context): Boolean {
@@ -173,11 +165,6 @@ object BiosManager {
                     throw IllegalArgumentException("Invalid gba_bios.bin (expected 16,384 bytes with valid ARM vectors).")
                 }
             }
-            Slot.GBA_PROTO -> {
-                if (bytes.size !in 16384..(256 * 1024) || !EveryBoyNative.validateGbaProtoBios(bytes)) {
-                    throw IllegalArgumentException("Invalid gba_proto_bios.gba (expected 16 KB – 256 KB with valid ARM vectors).")
-                }
-            }
         }
 
         val target = fileFor(context, slot)
@@ -197,16 +184,12 @@ object BiosManager {
 
     fun syncAllToNative(context: Context) {
         migrateLegacyGbcBios(context)
-        val prefs = context.getSharedPreferences("everyboy_prefs", Context.MODE_PRIVATE)
-        val useProto = prefs.getBoolean("gba_use_proto_bios", false)
         readBytes(context, Slot.DMG)?.let { EveryBoyNative.initDmgBios(it) }
         readBytes(context, Slot.MGB)?.let { EveryBoyNative.initMgbBios(it) }
         readBytes(context, Slot.SGB)?.let { EveryBoyNative.initSgbBios(it) }
         readBytes(context, Slot.SGB2)?.let { EveryBoyNative.initSgb2Bios(it) }
         readBytes(context, Slot.GBC)?.let { EveryBoyNative.initCgbBios(it) }
         readBytes(context, Slot.GBA)?.let { EveryBoyNative.initGbaBios(it) }
-        readBytes(context, Slot.GBA_PROTO)?.let { EveryBoyNative.initGbaProtoBios(it) }
-        EveryBoyNative.setGbaUseProtoBios(useProto && isInstalled(context, Slot.GBA_PROTO))
     }
 
     fun bestInitialConsole(context: Context, preferred: ConsoleType): ConsoleType {

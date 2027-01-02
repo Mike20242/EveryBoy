@@ -60,6 +60,11 @@ impl Emulator {
         Self::with_256_bios(mgb_boot_rom, ConsoleMode::Mgb, "mgb_boot.bin")
     }
 
+    /// Creates a new Game Boy Light (MGL-001) instance using `mgb_boot.bin` or `dmg_rom.bin`.
+    pub fn with_gbl_bios(boot_rom: Vec<u8>) -> Result<Self, String> {
+        Self::with_256_bios(boot_rom, ConsoleMode::Gbl, "mgb_boot.bin")
+    }
+
     /// Creates a new experimental Super Game Boy (SGB) instance requiring a valid 256-byte `sgb_boot.bin`.
     pub fn with_sgb_bios(sgb_boot_rom: Vec<u8>) -> Result<Self, String> {
         Self::with_256_bios(sgb_boot_rom, ConsoleMode::Sgb, "sgb_boot.bin")

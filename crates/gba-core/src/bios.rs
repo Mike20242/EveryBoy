@@ -84,8 +84,8 @@ impl GbaRomHeader {
     }
 }
 
-/// Validates a manually imported `gba_bios.bin` (16 KiB) or `gba_proto_bios.gba`
-/// (16 KiB .. 256 KiB prototype BIOS ROM containing the ARM exception vectors at `0x00`).
+/// Validates a manually imported `gba_bios.bin` (16 KiB) by checking size, entropy,
+/// and ARM exception vector table entries (Reset, SWI, IRQ).
 pub fn validate_gba_bios(bytes: &[u8]) -> Result<(), String> {
     if bytes.len() != GBA_BIOS_SIZE {
         return Err(format!(
@@ -94,18 +94,6 @@ pub fn validate_gba_bios(bytes: &[u8]) -> Result<(), String> {
         ));
     }
     validate_arm_vectors(bytes, "gba_bios.bin")
-}
-
-/// Validates a GBA prototype BIOS (`gba_proto_bios.gba`): accepts either 16 KiB or a padded
-/// `.gba` BIOS image up to 256 KiB with valid ARM exception vectors at offset `0x00`.
-pub fn validate_gba_proto_bios(bytes: &[u8]) -> Result<(), String> {
-    if bytes.len() < GBA_BIOS_SIZE || bytes.len() > 256 * 1024 {
-        return Err(format!(
-            "Invalid gba_proto_bios.gba size ({} bytes). Expected 16 KiB – 256 KiB.",
-            bytes.len()
-        ));
-    }
-    validate_arm_vectors(&bytes[..GBA_BIOS_SIZE], "gba_proto_bios.gba")
 }
 
 fn validate_arm_vectors(bytes: &[u8], label: &str) -> Result<(), String> {

@@ -19,6 +19,7 @@ pub const SGB2_BOOT_ROM_SIZE: usize = 256;
 pub enum ConsoleMode {
     Dmg,
     Mgb,
+    Gbl,
     Sgb,
     Sgb2,
     Gbc,
@@ -105,7 +106,11 @@ impl Mmu {
         if console_mode.is_dmg_like() {
             ppu.dmg_mode = true;
             ppu.classic_dmg_palette = true;
-            ppu.dmg_palette_id = if console_mode == ConsoleMode::Mgb { 1 } else { 0 };
+            ppu.dmg_palette_id = match console_mode {
+                ConsoleMode::Mgb => 1,
+                ConsoleMode::Gbl => 2,
+                _ => 0,
+            };
             ppu.capture_sgb_shades = console_mode.is_sgb();
         }
         Self {
@@ -145,7 +150,11 @@ impl Mmu {
         if self.console_mode.is_dmg_like() {
             self.ppu.dmg_mode = true;
             self.ppu.classic_dmg_palette = true;
-            self.ppu.dmg_palette_id = if self.console_mode == ConsoleMode::Mgb { 1 } else { 0 };
+            self.ppu.dmg_palette_id = match self.console_mode {
+                ConsoleMode::Mgb => 1,
+                ConsoleMode::Gbl => 2,
+                _ => 0,
+            };
             self.ppu.capture_sgb_shades = self.console_mode.is_sgb();
         } else {
             self.ppu.dmg_mode = false;
@@ -333,7 +342,11 @@ impl Mmu {
                     if self.console_mode.is_dmg_like() {
                         self.ppu.dmg_mode = true;
                         self.ppu.classic_dmg_palette = true;
-                        self.ppu.dmg_palette_id = if self.console_mode == ConsoleMode::Mgb { 1 } else { 0 };
+                        self.ppu.dmg_palette_id = match self.console_mode {
+                ConsoleMode::Mgb => 1,
+                ConsoleMode::Gbl => 2,
+                _ => 0,
+            };
                     } else {
                         // Apply DMG compatibility mode if cgb_boot.bin requested it via KEY0
                         self.ppu.dmg_mode = (self.key0 & 0x04) != 0;
