@@ -12,8 +12,9 @@ EveryBoy **does not** bundle any proprietary BIOS or boot ROM files. You must du
 | Super Game Boy (SGB) | `SGB` | `sgb_boot.bin` | `256 bytes` | Optional; enables SGB mode (`A = 0x01`) |
 | Super Game Boy 2 (SGB2) | `SGB2` | `sgb2_boot.bin` | `256 bytes` | Optional; enables SGB2 mode (`A = 0xFF`) |
 | GBA / GBA SP / Micro | `GBA` | `gba_bios.bin` | `16,384 bytes` | Shared retail GBA BIOS (validated ARM exception vectors) |
+| Card e-Reader (GBA Only) | `EREADER` | `eReader.bin` | `256 KB – 32 MB` | Optional Nintendo Card e-Reader ROM (`PSAE`/`PEAJ`/`PSAJ`/`PEAP`/`PSAP`); excluded from core BIOS launch gate |
 
-At least **one** BIOS file must be imported before accessing the Newsstand console library.
+At least **one** core console BIOS file (excluding optional `eReader.bin`) must be imported before accessing the Newsstand console library.
 
 ## How to Import BIOS Files
 

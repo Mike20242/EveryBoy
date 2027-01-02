@@ -138,6 +138,12 @@ class EveryBoyView @JvmOverloads constructor(
             invalidate()
         }
 
+    var eReaderBadge: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     @Volatile
     var debugFps: Float = 0f
 
@@ -2101,7 +2107,11 @@ class EveryBoyView @JvmOverloads constructor(
         val slitH = (sw * 0.019f).coerceAtLeast(6f)
         fillPaint.color = if (biosAvailable) Color.parseColor("#4CE664") else Color.parseColor("#1E2C22")
         canvas.drawRect(shellRect.right - slitW, powerLedCenter.y - slitH / 2f, shellRect.right - 2f, powerLedCenter.y + slitH / 2f, fillPaint)
-        fillPaint.color = if (gbaVideoBadge) Color.parseColor("#F5A623") else Color.parseColor("#102238")
+        fillPaint.color = when {
+            eReaderBadge -> Color.parseColor("#38D9B8")
+            gbaVideoBadge -> Color.parseColor("#F5A623")
+            else -> Color.parseColor("#102238")
+        }
         canvas.drawRect(shellRect.right - slitW, powerLedCenter.y + slitH * 1.35f, shellRect.right - 2f, powerLedCenter.y + slitH * 2.35f, fillPaint)
 
         // Sleek anodized blue L & R shoulder buttons

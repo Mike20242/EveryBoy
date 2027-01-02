@@ -204,7 +204,8 @@ class BiosImportActivity : AppCompatActivity() {
             BiosManager.Slot.GBC to "#9D76D6",
             BiosManager.Slot.SGB to "#7F6CC4",
             BiosManager.Slot.SGB2 to "#4A90E2",
-            BiosManager.Slot.GBA to "#2475CF"
+            BiosManager.Slot.GBA to "#2475CF",
+            BiosManager.Slot.EREADER to "#E05A47"
         )
 
         for (slot in BiosManager.Slot.entries) {
@@ -235,7 +236,8 @@ class BiosImportActivity : AppCompatActivity() {
 
             val badgeText = when {
                 installed -> "READY ✓"
-                slot.optional -> "OPTIONAL · GBA ONLY"
+                slot == BiosManager.Slot.EREADER -> "OPTIONAL · GBA ONLY"
+                slot.optional -> "OPTIONAL"
                 else -> "MISSING"
             }
             val badgeBg = when {
@@ -364,8 +366,22 @@ class BiosImportActivity : AppCompatActivity() {
     private fun handleImport(slot: BiosManager.Slot, uri: Uri) {
         try {
             val fileName = queryDisplayName(uri) ?: slot.fileName
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw IllegalArgumentException("Could not open $fileName.")
+            val bytes = contentResolver.openInputStream(uri)?.use { ins ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                val limit = slot.maxSize
+                while (true) {
+                    val n = ins.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > limit) {
+                        throw IllegalArgumentException("File exceeds ${slot.fileName} limit (${slot.sizeSpec}).")
+                    }
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            } ?: throw IllegalArgumentException("Could not open $fileName.")
             val fp = BiosManager.importSlot(this, slot, bytes)
             BiosManager.syncAllToNative(this)
             showStatus(

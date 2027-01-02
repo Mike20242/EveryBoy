@@ -62,6 +62,15 @@ object BiosManager {
             sizeSpec = "16,384 bytes (16 KB)",
             description = "Retail GBA system BIOS (ARM exception vectors, SWI routines & GBA Video).",
             requiredSize = 16384
+        ),
+        EREADER(
+            fileName = "eReader.bin",
+            displayTitle = "Card e-Reader (GBA Only)",
+            sizeSpec = "256 KB – 32 MB (.bin / .gba)",
+            description = "Optional Nintendo Card e-Reader ROM for GBA, GBA SP & Micro (not required to enter library).",
+            requiredSize = 256 * 1024,
+            maxSize = 32 * 1024 * 1024,
+            optional = true
         )
     }
 
@@ -100,7 +109,7 @@ object BiosManager {
 
     fun hasAnyCoreBios(context: Context): Boolean {
         migrateLegacyGbcBios(context)
-        return Slot.entries.any { isInstalled(context, it) }
+        return Slot.entries.any { it != Slot.EREADER && isInstalled(context, it) }
     }
 
     fun readBytes(context: Context, slot: Slot): ByteArray? {
@@ -163,6 +172,11 @@ object BiosManager {
             Slot.GBA -> {
                 if (bytes.size != 16384 || !EveryBoyNative.validateGbaBios(bytes)) {
                     throw IllegalArgumentException("Invalid gba_bios.bin (expected 16,384 bytes with valid ARM vectors).")
+                }
+            }
+            Slot.EREADER -> {
+                if (bytes.size < slot.requiredSize || bytes.size > slot.maxSize || !EveryBoyNative.validateEReader(bytes)) {
+                    throw IllegalArgumentException("Invalid eReader.bin (expected a 256 KB – 32 MB Nintendo e-Reader GBA ROM).")
                 }
             }
         }

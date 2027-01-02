@@ -1,8 +1,10 @@
-/// GBA BIOS (`gba_bios.bin`) metadata, header validation, experimental GBA Video
-/// detection, and SWI reference definitions.
+/// GBA BIOS (`gba_bios.bin`) metadata, header validation, experimental GBA Video &
+/// optional Nintendo Card e-Reader detection, and SWI reference definitions.
 
 pub const GBA_BIOS_SIZE: usize = 16 * 1024; // 16,384 bytes (0x4000)
 pub const STANDARD_GBA_ROM_LIMIT: usize = 32 * 1024 * 1024; // 32 MiB (0x0200_0000)
+pub const EREADER_MIN_SIZE: usize = 256 * 1024; // 256 KiB
+pub const EREADER_MAX_SIZE: usize = STANDARD_GBA_ROM_LIMIT; // 32 MiB
 
 /// Official Nintendo Game Boy Advance header logo bytes (0x04..0xA0, 156 bytes).
 /// First 16 bytes checked for quick ROM header identification.
@@ -24,6 +26,7 @@ pub struct GbaRomHeader {
     pub is_valid_checksum: bool,
     pub is_gba_video: bool,
     pub uses_matrix_mapper: bool,
+    pub is_ereader: bool,
 }
 
 impl GbaRomHeader {
@@ -69,6 +72,12 @@ impl GbaRomHeader {
             || upper_title.contains("SHREK MOVIE")
             || upper_title.contains("SHARK TALE");
 
+        // Nintendo Card e-Reader detection (US PSAE, JP PEAJ/PSAJ, plus title heuristics)
+        let is_ereader = matches!(game_code.as_str(), "PSAE" | "PEAJ" | "PSAJ" | "PEAP" | "PSAP")
+            || upper_title.contains("E-READER")
+            || upper_title.contains("CARD E")
+            || upper_title.contains("CARD-E");
+
         Ok(Self {
             title,
             game_code,
@@ -80,6 +89,7 @@ impl GbaRomHeader {
             is_valid_checksum: header_checksum == chk,
             is_gba_video,
             uses_matrix_mapper,
+            is_ereader,
         })
     }
 }
@@ -94,6 +104,27 @@ pub fn validate_gba_bios(bytes: &[u8]) -> Result<(), String> {
         ));
     }
     validate_arm_vectors(bytes, "gba_bios.bin")
+}
+
+/// Validates an optional manually imported Nintendo Card e-Reader ROM (`eReader.bin`, GBA only).
+pub fn validate_ereader_rom(bytes: &[u8]) -> Result<GbaRomHeader, String> {
+    if bytes.len() < EREADER_MIN_SIZE || bytes.len() > EREADER_MAX_SIZE {
+        return Err(format!(
+            "Invalid eReader.bin size ({} bytes). Expected 256 KiB – 32 MiB.",
+            bytes.len()
+        ));
+    }
+    let header = GbaRomHeader::parse(bytes)?;
+    if header.fixed_96 != 0x96 || bytes[0x04..0x14] != GBA_LOGO_PREFIX {
+        return Err("Invalid eReader.bin: missing valid GBA cartridge header/logo.".to_string());
+    }
+    if !header.is_ereader {
+        return Err(format!(
+            "Not a recognized Nintendo e-Reader ROM (game code '{}', title '{}').",
+            header.game_code, header.title
+        ));
+    }
+    Ok(header)
 }
 
 fn validate_arm_vectors(bytes: &[u8], label: &str) -> Result<(), String> {

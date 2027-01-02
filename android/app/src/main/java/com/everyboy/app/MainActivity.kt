@@ -74,6 +74,14 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         }
     }
 
+    private val pickECardLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            stageECardFromUri(uri)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -113,6 +121,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             showLcdGrid = prefs.getBoolean("lcd_grid", true)
             sgbCropBorder = this@MainActivity.sgbCropBorder
             gbaVideoBadge = false
+            eReaderBadge = false
         }
         audioPlayer.muted = prefs.getBoolean("muted", false)
 
@@ -180,6 +189,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         }
         everyBoyView.biosAvailable = hasBios
         everyBoyView.gbaVideoBadge = everyBoyView.romLoaded && EveryBoyNative.isGbaVideoActive()
+        everyBoyView.eReaderBadge = everyBoyView.romLoaded && EveryBoyNative.isEReaderActive()
         // Always boot the active console's real BIOS startup screen (or resume loaded ROM)
         if (hasBios) {
             startEmuLoop()
@@ -288,6 +298,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         everyBoyView.consoleType = target
         everyBoyView.setCompatMode(false)
         everyBoyView.gbaVideoBadge = false
+        everyBoyView.eReaderBadge = false
         everyBoyView.sgbHasCustomBorder = false
         everyBoyView.romLoaded = false
         everyBoyView.romTitle = ""
@@ -399,6 +410,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
             Toast.makeText(this, result.removePrefix("ERR:"), Toast.LENGTH_LONG).show()
             everyBoyView.setCompatMode(false)
             everyBoyView.gbaVideoBadge = false
+            everyBoyView.eReaderBadge = false
             if (everyBoyView.biosAvailable) {
                 EveryBoyNative.setActiveConsole(console.id)
                 startEmuLoop()
@@ -408,11 +420,13 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
 
         val compat = EveryBoyNative.isGbaCompatMode()
         val isVideo = EveryBoyNative.isGbaVideoActive()
+        val isEReader = EveryBoyNative.isEReaderActive()
         if (console.isSgb) {
             EveryBoyNative.setSgbBuiltinPalette(sgbPaletteIdx)
         }
         everyBoyView.setCompatMode(compat)
         everyBoyView.gbaVideoBadge = isVideo
+        everyBoyView.eReaderBadge = isEReader
         everyBoyView.biosAvailable = if (compat) true else BiosManager.hasConsoleBios(this, console)
 
         // Cross-compatibility save key: all GB/GBC/GBP/SGB/SGB2/GBA-compat consoles share
@@ -442,6 +456,7 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         everyBoyView.romLoaded = false
         everyBoyView.romTitle = ""
         everyBoyView.gbaVideoBadge = false
+        everyBoyView.eReaderBadge = false
         everyBoyView.sgbHasCustomBorder = false
         everyBoyView.setCompatMode(false)
         val biosReady = EveryBoyNative.setActiveConsole(activeConsole.id)
@@ -557,6 +572,43 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
         } catch (e: Exception) {
             Toast.makeText(this, e.message ?: "Failed to import battery save.", Toast.LENGTH_LONG).show()
             if (everyBoyView.biosAvailable) startEmuLoop()
+        }
+    }
+
+    private fun stageECardFromUri(uri: Uri) {
+        if (!activeConsole.isGbaFamily || !everyBoyView.romLoaded || !EveryBoyNative.isEReaderActive()) {
+            Toast.makeText(this, "Launch Card e-Reader on a GBA console first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val fileName = queryDisplayName(uri) ?: "card.raw"
+            val bytes = contentResolver.openInputStream(uri)?.use { ins ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val n = ins.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > 1024 * 1024) {
+                        throw IllegalArgumentException("e-Card file is too large (max 1 MiB).")
+                    }
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            } ?: throw IllegalArgumentException("Could not read e-Card file.")
+
+            if (bytes.isEmpty()) {
+                throw IllegalArgumentException("e-Card file is empty.")
+            }
+            val ok = EveryBoyNative.loadEReaderCard(bytes)
+            Toast.makeText(
+                this,
+                if (ok) "Staged e-Card: $fileName (${bytes.size} bytes)" else "Failed to stage e-Card.",
+                Toast.LENGTH_SHORT
+            ).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, e.message ?: "Failed to load e-Card.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -748,6 +800,51 @@ class MainActivity : AppCompatActivity(), EveryBoyView.Callbacks {
                     badgeAccent = if (wStatus == "OFF") Color.parseColor("#2475CF") else Color.parseColor("#3DDC84")
                 ) {
                     showWirelessDialog()
+                }
+            }
+            if (BiosManager.isInstalled(this, BiosManager.Slot.EREADER)) {
+                actions += ModernMenuSheet.MenuAction(
+                    icon = "🃏",
+                    title = "Launch Card e-Reader",
+                    subtitle = "Boot optional eReader.bin on ${activeConsole.fullName}",
+                    badge = "GBA ONLY",
+                    badgeAccent = Color.parseColor("#E05A47")
+                ) {
+                    if (!BiosManager.hasConsoleBios(this, activeConsole)) {
+                        Toast.makeText(this, "Import gba_bios.bin first.", Toast.LENGTH_SHORT).show()
+                        startActivity(Intent(this, BiosImportActivity::class.java))
+                    } else {
+                        bootRomFile(
+                            activeConsole,
+                            BiosManager.fileFor(this, BiosManager.Slot.EREADER),
+                            "Nintendo e-Reader"
+                        )
+                    }
+                }
+            }
+            if (everyBoyView.romLoaded && EveryBoyNative.isEReaderActive()) {
+                actions += ModernMenuSheet.MenuAction(
+                    icon = "▭",
+                    title = "Stage e-Card (.raw / .bin)",
+                    subtitle = if (EveryBoyNative.hasEReaderCard()) {
+                        "Replace currently staged e-Reader dotcode strip"
+                    } else {
+                        "Load an e-Card strip (up to 1 MiB) for Card e-Reader"
+                    },
+                    badge = if (EveryBoyNative.hasEReaderCard()) "STAGED" else "OPTIONAL",
+                    badgeAccent = if (EveryBoyNative.hasEReaderCard()) Color.parseColor("#38D9B8") else Color.parseColor("#E05A47")
+                ) {
+                    pickECardLauncher.launch(arrayOf("*/*"))
+                }
+                if (EveryBoyNative.hasEReaderCard()) {
+                    actions += ModernMenuSheet.MenuAction(
+                        icon = "⏏",
+                        title = "Eject Staged e-Card",
+                        subtitle = "Clear the currently staged e-Reader card strip"
+                    ) {
+                        EveryBoyNative.clearEReaderCard()
+                        Toast.makeText(this, "Staged e-Card cleared.", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             if (everyBoyView.romLoaded && EveryBoyNative.isGbaVideoActive()) {

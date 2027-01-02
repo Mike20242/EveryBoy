@@ -11,7 +11,8 @@ pub mod timer;
 
 pub use apu::SAMPLE_RATE;
 pub use bios::{
-    validate_gba_bios, GbaRomHeader, GBA_BIOS_SIZE, STANDARD_GBA_ROM_LIMIT,
+    validate_ereader_rom, validate_gba_bios, GbaRomHeader, EREADER_MAX_SIZE, EREADER_MIN_SIZE,
+    GBA_BIOS_SIZE, STANDARD_GBA_ROM_LIMIT,
 };
 pub use ppu::{FRAMEBUFFER_BYTES, SCREEN_HEIGHT, SCREEN_WIDTH};
 
@@ -27,6 +28,7 @@ pub struct GbaEmulator {
     pub total_frames: u64,
     pub rom_loaded: bool,
     pub gba_video_active: bool,
+    pub ereader_active: bool,
 }
 
 impl GbaEmulator {
@@ -41,6 +43,7 @@ impl GbaEmulator {
             total_frames: 0,
             rom_loaded: false,
             gba_video_active: false,
+            ereader_active: false,
         })
     }
 
@@ -56,6 +59,7 @@ impl GbaEmulator {
         let header = self.bus.load_rom(rom_bytes)?;
         self.rom_loaded = true;
         self.gba_video_active = header.is_gba_video;
+        self.ereader_active = header.is_ereader;
         self.bus.rfu.set_game_code(&header.game_code);
         self.reset();
         Ok(if header.title.is_empty() {
@@ -106,6 +110,26 @@ impl GbaEmulator {
 
     pub fn is_gba_video_rom(&self) -> bool {
         self.gba_video_active
+    }
+
+    pub fn is_ereader_rom(&self) -> bool {
+        self.ereader_active
+    }
+
+    pub fn load_ereader_card(&mut self, card_bytes: Vec<u8>) -> Result<(), String> {
+        if card_bytes.is_empty() || card_bytes.len() > 1024 * 1024 {
+            return Err("Invalid e-Card data (expected 1 byte – 1 MiB).".to_string());
+        }
+        self.bus.ereader_card = Some(card_bytes);
+        Ok(())
+    }
+
+    pub fn clear_ereader_card(&mut self) {
+        self.bus.ereader_card = None;
+    }
+
+    pub fn has_ereader_card(&self) -> bool {
+        self.bus.ereader_card.is_some()
     }
 
     pub fn is_matrix_mapper_active(&self) -> bool {

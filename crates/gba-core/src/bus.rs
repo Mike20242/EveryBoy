@@ -49,6 +49,9 @@ pub struct GbaBus {
     // Matrix Memory 64 MiB mapper (experimental GBA Video support)
     pub matrix: MatrixMapper,
 
+    // Optional staged Nintendo Card e-Reader dotcode strip (`.raw` / `.bin`, GBA only)
+    pub ereader_card: Option<Vec<u8>>,
+
     // Tracks whether CPU PC is currently inside BIOS (< 0x4000) for read protection
     pub pc_in_bios: bool,
     // Tracks whether CPU is executing in ROM (>= 0x08000000)
@@ -86,6 +89,7 @@ impl GbaBus {
             siomult: [0xFFFF; 4],
             rfu: RfuAdapter::new(),
             matrix: MatrixMapper::new(),
+            ereader_card: None,
             pc_in_bios: true,
             bios_finished: false,
             dma_cycles: 0,
@@ -100,6 +104,9 @@ impl GbaBus {
             SaveMemory::detect(&rom)
         };
         self.matrix.configure(rom.len(), header.uses_matrix_mapper);
+        if !header.is_ereader {
+            self.ereader_card = None;
+        }
         self.rom = rom;
         self.rom_header = Some(header.clone());
         Ok(header)

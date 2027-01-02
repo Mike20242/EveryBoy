@@ -25,6 +25,11 @@ object EveryBoyNative {
     external fun isGbaCompatMode(): Boolean
     external fun isGbaVideoActive(): Boolean
     external fun isMatrixMapperActive(): Boolean
+    external fun validateEReader(romBytes: ByteArray): Boolean
+    external fun isEReaderActive(): Boolean
+    external fun loadEReaderCard(cardBytes: ByteArray): Boolean
+    external fun clearEReaderCard()
+    external fun hasEReaderCard(): Boolean
     external fun isPokemonGbaRom(): Boolean
     external fun wirelessHost(): String
     external fun wirelessScan(): String

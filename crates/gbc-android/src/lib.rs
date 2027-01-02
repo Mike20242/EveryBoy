@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use gba_core::{
-    validate_gba_bios, GbaEmulator,
+    validate_ereader_rom, validate_gba_bios, GbaEmulator,
     FRAMEBUFFER_BYTES as GBA_FB_BYTES, SCREEN_HEIGHT as GBA_H, SCREEN_WIDTH as GBA_W,
 };
 use gbc_core::{
@@ -560,6 +560,79 @@ pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_isMatrixMapperActive
     })
     .unwrap_or(false);
     if active { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_validateEReader<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    rom_bytes: JByteArray<'local>,
+) -> jboolean {
+    let Ok(bytes) = env.convert_byte_array(rom_bytes) else {
+        return JNI_FALSE;
+    };
+    if validate_ereader_rom(&bytes).is_ok() { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_isEReaderActive<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> jboolean {
+    let active = with_state(|s| {
+        is_gba_console(s.active_console)
+            && !s.gba_compat_mode
+            && s.gba.as_ref().map(|e| e.is_ereader_rom()).unwrap_or(false)
+    })
+    .unwrap_or(false);
+    if active { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_loadEReaderCard<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    card_bytes: JByteArray<'local>,
+) -> jboolean {
+    let Ok(bytes) = env.convert_byte_array(card_bytes) else {
+        return JNI_FALSE;
+    };
+    let ok = with_state(|s| {
+        if is_gba_console(s.active_console) && !s.gba_compat_mode {
+            if let Some(ref mut gba) = s.gba {
+                return gba.load_ereader_card(bytes).is_ok();
+            }
+        }
+        false
+    })
+    .unwrap_or(false);
+    if ok { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_clearEReaderCard<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) {
+    with_state(|s| {
+        if let Some(ref mut gba) = s.gba {
+            gba.clear_ereader_card();
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_everyboy_app_EveryBoyNative_hasEReaderCard<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> jboolean {
+    let has = with_state(|s| {
+        is_gba_console(s.active_console)
+            && !s.gba_compat_mode
+            && s.gba.as_ref().map(|e| e.has_ereader_card()).unwrap_or(false)
+    })
+    .unwrap_or(false);
+    if has { JNI_TRUE } else { JNI_FALSE }
 }
 
 #[no_mangle]

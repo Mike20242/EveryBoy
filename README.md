@@ -17,7 +17,7 @@ The Newsstand-style wooden bookshelf groups every console into **3 collector box
 - **Super Game Boy 2 (SGB2)** — midnight-slate Pocketvision-style portable TV shell (`POCKETVISION 25S`) with dedicated `sgb2_boot.bin` support and the SameBoy `Super SAMEBOY 2` default border
 
 ### GBA Box
-All three GBA models share `gba_bios.bin`, ARM7TDMI core, 10-bit AGB-001 audio mixer, **Pokémon Wireless Communication (AGB-015 RFU)** over Wi-Fi/hotspot, and **experimental GBA Video** (32/64 MiB Matrix Memory) playback:
+All three GBA models share `gba_bios.bin`, ARM7TDMI core, 10-bit AGB-001 audio mixer, **Pokémon Wireless Communication (AGB-015 RFU)** over Wi-Fi/hotspot, optional **Card e-Reader** support (`eReader.bin`, GBA only, with `.raw`/`.bin` e-Card staging), and **experimental GBA Video** (32/64 MiB Matrix Memory) playback:
 - **Game Boy Advance (AGB-001)** — automatic **landscape** Indigo ergonomic shell with light-gray bumper grips & `L`/`R` triggers, official transparent `logo_gba.png`, and automatic hardware GB/GBC backward compatibility
 - **Game Boy Advance SP (GBA SP)** — portrait anodized royal blue "Unhinged" CNC aluminum unibody shell, official transparent silver/gold `logo_gba_sp.png`, and automatic hardware GB/GBC backward compatibility
 - **Game Boy Micro (OXY-001)** — automatic **landscape** brushed-silver faceplate shell with glossy black controls, lowercase `a`/`b` buttons, backlit chrome `SELECT`/`START` pills, and **GBA-only** cartridge support (no GB/GBC hardware backward compatibility)
@@ -59,8 +59,9 @@ Import your own legally dumped BIOS files on first launch (or later from the boo
 | Super Game Boy (SGB) | `sgb_boot.bin` | 256 bytes |
 | Super Game Boy 2 (SGB2) | `sgb2_boot.bin` | 256 bytes |
 | GBA / GBA SP / Game Boy Micro | `gba_bios.bin` | 16,384 bytes |
+| Card e-Reader (Optional, GBA Only) | `eReader.bin` | 256 KB – 32 MB |
 
-At least one console BIOS is required to enter the library. Existing `cgb_boot.bin` imports on device are automatically migrated to `gbc_bios.bin`.
+At least one core console BIOS (excluding optional `eReader.bin`) is required to enter the library. Existing `cgb_boot.bin` imports on device are automatically migrated to `gbc_bios.bin`.
 
 ## Project Structure
 
