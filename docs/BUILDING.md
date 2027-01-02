@@ -52,19 +52,19 @@ export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64   # or JDK 17
 ./gradlew assembleDebug assembleRelease --no-daemon
 ```
 
-| Variant | Gradle Output | FPS Counter |
+| Variant | Gradle Output | Debug Features (FPS Counter) |
 |---|---|---|
 | **Debug** | `android/app/build/outputs/apk/debug/app-debug.apk` | Enabled (`BuildConfig.DEBUG = true`) |
 | **Release** | `android/app/build/outputs/apk/release/app-release-unsigned.apk` | Disabled (`BuildConfig.DEBUG = false`) |
 
-## 4. Signing the Release APK
+## 4. Signing the Release APK *(optional)*
 
 The repository intentionally omits signing keys. To sign `app-release-unsigned.apk` for installation:
 
 ```bash
 apksigner sign \
   --ks /path/to/your-release.jks \
-  --out EveryBoy-release.apk \
+  --out app-release.apk \
   android/app/build/outputs/apk/release/app-release-unsigned.apk
 ```
 

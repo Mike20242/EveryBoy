@@ -261,10 +261,27 @@ class EveryBoyView @JvmOverloads constructor(
     private val tempPath = Path()
     private val tempRect = RectF()
 
-    // Cached shaders
+    // Cached shaders & reusable geometry (zero per-frame heap/shader allocations!)
     private var shellGradient: Shader? = null
     private var bezelGradient: Shader? = null
     private var edgeHighlight: Shader? = null
+    private val dpadCrossPath = Path()
+    private var cachedDpadR = -1f
+    private var cachedDpadArm = -1f
+    private var cachedDpadTop = ""
+    private var cachedDpadBot = ""
+    private var dpadGradient: Shader? = null
+    private val roundBtnShaderCache = HashMap<String, Shader>()
+    private var gbaSpBandShader: Shader? = null
+    private var gbaSpBezelShader: Shader? = null
+    private var gbaSpMenuDishShader: Shader? = null
+    private var gbaSpDpadDishShader: Shader? = null
+    private var gbaSpAbWellShader: Shader? = null
+    private var gbaSpSelDishShader: Shader? = null
+    private var gbaSpStartDishShader: Shader? = null
+    private var gbaSpAbAngleDeg = 0f
+    private val gbaSpAbWellRect = RectF()
+    private var gbaSpLayoutHash = 0
 
     private fun rebuildBitmapForConsole() {
         synchronized(bitmapLock) {
@@ -975,7 +992,7 @@ class EveryBoyView @JvmOverloads constructor(
         val padH = 8f * density
         val pillH = 22f * density
         val pillW = textW + padH * 2f + 10f * density
-        val right = width - 10f * density
+        val right = width - rightInset - 10f * density
         val top = switcherBarRect.bottom + 6f * density
         tempRect.set(right - pillW, top, right, top + pillH)
 
@@ -1826,19 +1843,69 @@ class EveryBoyView @JvmOverloads constructor(
         canvas.drawRoundRect(shellRect, rShell, rShell, fillPaint)
         fillPaint.shader = null
 
-        // Subtle brushed metallic horizontal highlight band
-        fillPaint.shader = LinearGradient(
-            shellRect.left, shellRect.top, shellRect.right, shellRect.top,
-            intArrayOf(
-                Color.argb(60, 175, 220, 255),
-                Color.argb(0, 255, 255, 255),
-                Color.argb(30, 180, 225, 255),
-                Color.argb(0, 255, 255, 255),
-                Color.argb(55, 10, 40, 88)
-            ),
-            floatArrayOf(0f, 0.08f, 0.5f, 0.92f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        // Subtle brushed metallic horizontal highlight band (cached shader)
+        val layoutHash = (shellRect.left.toBits() * 31) xor (shellRect.top.toBits() * 17) xor
+            (shellRect.right.toBits() * 13) xor (dpadCenter.x.toBits() * 7) xor (btnACenter.y.toBits())
+        if (layoutHash != gbaSpLayoutHash) {
+            gbaSpLayoutHash = layoutHash
+            gbaSpBandShader = LinearGradient(
+                shellRect.left, shellRect.top, shellRect.right, shellRect.top,
+                intArrayOf(
+                    Color.argb(60, 175, 220, 255),
+                    Color.argb(0, 255, 255, 255),
+                    Color.argb(30, 180, 225, 255),
+                    Color.argb(0, 255, 255, 255),
+                    Color.argb(55, 10, 40, 88)
+                ),
+                floatArrayOf(0f, 0.08f, 0.5f, 0.92f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            gbaSpBezelShader = LinearGradient(
+                bezelRect.left, bezelRect.top, bezelRect.right, bezelRect.bottom,
+                intArrayOf(
+                    Color.parseColor("#181A1F"),
+                    Color.parseColor("#0D0E12"),
+                    Color.parseColor("#08090B")
+                ),
+                null, Shader.TileMode.CLAMP
+            )
+            val mDishR = menuBtnRadius * 1.55f
+            gbaSpMenuDishShader = RadialGradient(
+                menuBtnCenter.x, menuBtnCenter.y - mDishR * 0.2f, mDishR * 1.1f,
+                intArrayOf(Color.parseColor("#0D3670"), Color.parseColor("#2A7ED8")),
+                null, Shader.TileMode.CLAMP
+            )
+            val dpDishR = dpadRadius * 1.30f
+            gbaSpDpadDishShader = RadialGradient(
+                dpadCenter.x, dpadCenter.y - dpDishR * 0.18f, dpDishR * 1.08f,
+                intArrayOf(Color.parseColor("#0E3A78"), Color.parseColor("#2574CC"), Color.parseColor("#388BE0")),
+                floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP
+            )
+            val abCx0 = (btnBCenter.x + btnACenter.x) / 2f
+            val abCy0 = (btnBCenter.y + btnACenter.y) / 2f
+            gbaSpAbAngleDeg = Math.toDegrees(atan2((btnACenter.y - btnBCenter.y).toDouble(), (btnACenter.x - btnBCenter.x).toDouble())).toFloat()
+            val wellW0 = hypot(btnACenter.x - btnBCenter.x, btnACenter.y - btnBCenter.y) + abRadius * 2.8f
+            val wellH0 = abRadius * 2.75f
+            gbaSpAbWellRect.set(abCx0 - wellW0 / 2f, abCy0 - wellH0 / 2f, abCx0 + wellW0 / 2f, abCy0 + wellH0 / 2f)
+            gbaSpAbWellShader = LinearGradient(
+                0f, gbaSpAbWellRect.top, 0f, gbaSpAbWellRect.bottom,
+                intArrayOf(Color.parseColor("#0D3874"), Color.parseColor("#2E82D8")),
+                null, Shader.TileMode.CLAMP
+            )
+            val sDishR = ssCircleRadius * 1.95f
+            gbaSpSelDishShader = RadialGradient(
+                selectCenter.x, selectCenter.y - sDishR * 0.2f, sDishR * 1.05f,
+                intArrayOf(Color.parseColor("#0D3670"), Color.parseColor("#2A7FD8")),
+                null, Shader.TileMode.CLAMP
+            )
+            gbaSpStartDishShader = RadialGradient(
+                startCenter.x, startCenter.y - sDishR * 0.2f, sDishR * 1.05f,
+                intArrayOf(Color.parseColor("#0D3670"), Color.parseColor("#2A7FD8")),
+                null, Shader.TileMode.CLAMP
+            )
+        }
+
+        fillPaint.shader = gbaSpBandShader
         canvas.drawRoundRect(shellRect, rShell, rShell, fillPaint)
         fillPaint.shader = null
 
@@ -1849,15 +1916,7 @@ class EveryBoyView @JvmOverloads constructor(
 
         // Full-width glossy jet-black glass lens bezel
         val rBezel = sw * 0.018f
-        fillPaint.shader = LinearGradient(
-            bezelRect.left, bezelRect.top, bezelRect.right, bezelRect.bottom,
-            intArrayOf(
-                Color.parseColor("#181A1F"),
-                Color.parseColor("#0D0E12"),
-                Color.parseColor("#08090B")
-            ),
-            null, Shader.TileMode.CLAMP
-        )
+        fillPaint.shader = gbaSpBezelShader
         canvas.drawRoundRect(bezelRect, rBezel, rBezel, fillPaint)
         fillPaint.shader = null
         strokePaint.color = Color.argb(115, 10, 38, 82)
@@ -1888,24 +1947,16 @@ class EveryBoyView @JvmOverloads constructor(
         drawShoulderButton(canvas, btnLRect, "L", (currentMask and (1 shl 9)) != 0)
         drawShoulderButton(canvas, btnRRect, "R", (currentMask and (1 shl 8)) != 0)
 
-        // Signature centered machined circular recess + dome anodized blue MENU button
+        // Signature centered machined circular recess + dome anodized blue brightness/indicator button
         val dishR = menuBtnRadius * 1.55f
-        fillPaint.shader = RadialGradient(
-            menuBtnCenter.x, menuBtnCenter.y - dishR * 0.2f, dishR * 1.1f,
-            intArrayOf(Color.parseColor("#0D3670"), Color.parseColor("#2A7ED8")),
-            null, Shader.TileMode.CLAMP
-        )
+        fillPaint.shader = gbaSpMenuDishShader
         canvas.drawCircle(menuBtnCenter.x, menuBtnCenter.y, dishR, fillPaint)
         fillPaint.shader = null
         drawColoredRoundButton(canvas, menuBtnCenter.x, menuBtnCenter.y, menuBtnRadius, "#3A8EE6", "#1654A4", false)
 
         // Machined circular dish + anodized blue CNC D-pad
         val dpadDishR = dpadRadius * 1.30f
-        fillPaint.shader = RadialGradient(
-            dpadCenter.x, dpadCenter.y - dpadDishR * 0.18f, dpadDishR * 1.08f,
-            intArrayOf(Color.parseColor("#0E3A78"), Color.parseColor("#2574CC"), Color.parseColor("#388BE0")),
-            floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP
-        )
+        fillPaint.shader = gbaSpDpadDishShader
         canvas.drawCircle(dpadCenter.x, dpadCenter.y, dpadDishR, fillPaint)
         fillPaint.shader = null
         strokePaint.color = Color.argb(95, 130, 196, 255)
@@ -1915,23 +1966,14 @@ class EveryBoyView @JvmOverloads constructor(
 
         // Slanted stadium machined recess + anodized blue CNC B & A buttons
         canvas.save()
-        val abCx = (btnBCenter.x + btnACenter.x) / 2f
-        val abCy = (btnBCenter.y + btnACenter.y) / 2f
-        val angleDeg = Math.toDegrees(atan2((btnACenter.y - btnBCenter.y).toDouble(), (btnACenter.x - btnBCenter.x).toDouble())).toFloat()
-        canvas.rotate(angleDeg, abCx, abCy)
-        val wellW = hypot(btnACenter.x - btnBCenter.x, btnACenter.y - btnBCenter.y) + abRadius * 2.8f
-        val wellH = abRadius * 2.75f
-        tempRect.set(abCx - wellW / 2f, abCy - wellH / 2f, abCx + wellW / 2f, abCy + wellH / 2f)
-        fillPaint.shader = LinearGradient(
-            0f, tempRect.top, 0f, tempRect.bottom,
-            intArrayOf(Color.parseColor("#0D3874"), Color.parseColor("#2E82D8")),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(tempRect, wellH / 2f, wellH / 2f, fillPaint)
+        canvas.rotate(gbaSpAbAngleDeg, gbaSpAbWellRect.centerX(), gbaSpAbWellRect.centerY())
+        val wellH = gbaSpAbWellRect.height()
+        fillPaint.shader = gbaSpAbWellShader
+        canvas.drawRoundRect(gbaSpAbWellRect, wellH / 2f, wellH / 2f, fillPaint)
         fillPaint.shader = null
         strokePaint.color = Color.argb(90, 130, 196, 255)
         strokePaint.strokeWidth = 1.6f
-        canvas.drawRoundRect(tempRect, wellH / 2f, wellH / 2f, strokePaint)
+        canvas.drawRoundRect(gbaSpAbWellRect, wellH / 2f, wellH / 2f, strokePaint)
         canvas.restore()
 
         val bPressed = (currentMask and (1 shl 1)) != 0
@@ -1942,11 +1984,11 @@ class EveryBoyView @JvmOverloads constructor(
         // Signature 4x4 square perforated speaker dot matrix
         val gap = speakerRadius * 0.44f
         val dotR = (speakerRadius * 0.088f).coerceAtLeast(3f)
+        fillPaint.color = Color.parseColor("#091B36")
         for (r in 0..3) {
             for (c in 0..3) {
                 val x = speakerCenter.x + (c - 1.5f) * gap
                 val y = speakerCenter.y + (r - 1.5f) * gap
-                fillPaint.color = Color.parseColor("#091B36")
                 canvas.drawCircle(x, y, dotR, fillPaint)
             }
         }
@@ -1955,18 +1997,16 @@ class EveryBoyView @JvmOverloads constructor(
         val selPressed = (currentMask and (1 shl 2)) != 0
         val startPressed = (currentMask and (1 shl 3)) != 0
         val ssDishR = ssCircleRadius * 1.95f
-        for (center in listOf(selectCenter, startCenter)) {
-            fillPaint.shader = RadialGradient(
-                center.x, center.y - ssDishR * 0.2f, ssDishR * 1.05f,
-                intArrayOf(Color.parseColor("#0D3670"), Color.parseColor("#2A7FD8")),
-                null, Shader.TileMode.CLAMP
-            )
-            canvas.drawCircle(center.x, center.y, ssDishR, fillPaint)
-            fillPaint.shader = null
-            strokePaint.color = Color.argb(80, 130, 196, 255)
-            strokePaint.strokeWidth = 1.2f
-            canvas.drawCircle(center.x, center.y, ssDishR, strokePaint)
-        }
+        strokePaint.color = Color.argb(80, 130, 196, 255)
+        strokePaint.strokeWidth = 1.2f
+        fillPaint.shader = gbaSpSelDishShader
+        canvas.drawCircle(selectCenter.x, selectCenter.y, ssDishR, fillPaint)
+        fillPaint.shader = null
+        canvas.drawCircle(selectCenter.x, selectCenter.y, ssDishR, strokePaint)
+        fillPaint.shader = gbaSpStartDishShader
+        canvas.drawCircle(startCenter.x, startCenter.y, ssDishR, fillPaint)
+        fillPaint.shader = null
+        canvas.drawCircle(startCenter.x, startCenter.y, ssDishR, strokePaint)
         drawColoredRoundButton(canvas, selectCenter.x, selectCenter.y, ssCircleRadius, "#3A8EE6", "#1654A4", selPressed)
         drawColoredRoundButton(canvas, startCenter.x, startCenter.y, ssCircleRadius, "#3A8EE6", "#1654A4", startPressed)
         textPaint.color = Color.parseColor("#0E2D5A")
@@ -2546,30 +2586,43 @@ class EveryBoyView @JvmOverloads constructor(
         val ox = cx + dx * 3.5f
         val oy = cy + dy * 3.5f
 
-        val crossPath = Path().apply {
-            addRoundRect(ox - r, oy - arm, ox + r, oy + arm, corner, corner, Path.Direction.CW)
-            val v = Path().apply {
-                addRoundRect(ox - arm, oy - r, ox + arm, oy + r, corner, corner, Path.Direction.CW)
-            }
-            op(v, Path.Op.UNION)
+        // Reuse cached origin-centered D-pad cross Path & gradient (eliminates per-frame Path.Op.UNION)
+        if (cachedDpadR != r || cachedDpadArm != arm) {
+            cachedDpadR = r
+            cachedDpadArm = arm
+            dpadCrossPath.reset()
+            dpadCrossPath.addRoundRect(-r, -arm, r, arm, corner, corner, Path.Direction.CW)
+            tempPath.reset()
+            tempPath.addRoundRect(-arm, -r, arm, r, corner, corner, Path.Direction.CW)
+            dpadCrossPath.op(tempPath, Path.Op.UNION)
+            cachedDpadTop = ""
         }
+        if (cachedDpadTop != topHex || cachedDpadBot != botHex || dpadGradient == null) {
+            cachedDpadTop = topHex
+            cachedDpadBot = botHex
+            dpadGradient = LinearGradient(
+                -r, -r, r, r,
+                intArrayOf(Color.parseColor(topHex), Color.parseColor(botHex)),
+                null, Shader.TileMode.CLAMP
+            )
+        }
+
         canvas.save()
-        canvas.translate(0f, 5f)
+        canvas.translate(ox, oy + 5f)
         fillPaint.color = Color.argb(120, 0, 0, 0)
-        canvas.drawPath(crossPath, fillPaint)
+        canvas.drawPath(dpadCrossPath, fillPaint)
         canvas.restore()
 
+        canvas.save()
+        canvas.translate(ox, oy)
         fillPaint.alpha = 255
-        fillPaint.shader = LinearGradient(
-            ox - r, oy - r, ox + r, oy + r,
-            intArrayOf(Color.parseColor(topHex), Color.parseColor(botHex)),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawPath(crossPath, fillPaint)
+        fillPaint.shader = dpadGradient
+        canvas.drawPath(dpadCrossPath, fillPaint)
         fillPaint.shader = null
         strokePaint.color = Color.argb(75, 190, 195, 205)
         strokePaint.strokeWidth = 1.6f
-        canvas.drawPath(crossPath, strokePaint)
+        canvas.drawPath(dpadCrossPath, strokePaint)
+        canvas.restore()
 
         // Center dimple
         fillPaint.color = Color.argb(95, 0, 0, 0)
@@ -2603,17 +2656,24 @@ class EveryBoyView @JvmOverloads constructor(
             fillPaint.color = Color.argb(125, 0, 0, 0)
             canvas.drawCircle(cx, cy + 5f, r, fillPaint)
         }
+        val key = "${r.toInt()}_${topHex}_$botHex"
+        val shader = roundBtnShaderCache.getOrPut(key) {
+            RadialGradient(
+                -r * 0.25f, -r * 0.3f, r * 1.35f,
+                intArrayOf(Color.parseColor(topHex), Color.parseColor(botHex)),
+                null, Shader.TileMode.CLAMP
+            )
+        }
+        canvas.save()
+        canvas.translate(cx, cy + pressOff)
         fillPaint.alpha = 255
-        fillPaint.shader = RadialGradient(
-            cx - r * 0.25f, cy - r * 0.3f + pressOff, r * 1.35f,
-            intArrayOf(Color.parseColor(topHex), Color.parseColor(botHex)),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy + pressOff, r, fillPaint)
+        fillPaint.shader = shader
+        canvas.drawCircle(0f, 0f, r, fillPaint)
         fillPaint.shader = null
         strokePaint.color = if (pressed) Color.argb(160, 255, 255, 255) else Color.argb(75, 255, 255, 255)
         strokePaint.strokeWidth = 1.8f
-        canvas.drawCircle(cx, cy + pressOff, r - 1f, strokePaint)
+        canvas.drawCircle(0f, 0f, r - 1f, strokePaint)
+        canvas.restore()
     }
 
     private fun drawPillControl(

@@ -80,6 +80,11 @@ impl Timers {
         *self = Self::new();
     }
 
+    #[inline]
+    pub fn any_enabled(&self) -> bool {
+        self.enabled_mask != 0
+    }
+
     pub fn read_halfword(&self, offset: u32) -> u16 {
         let ch = ((offset - 0x100) / 4) as usize;
         if ch >= 4 {

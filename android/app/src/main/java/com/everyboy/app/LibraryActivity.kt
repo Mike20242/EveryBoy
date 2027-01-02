@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -191,6 +192,9 @@ class LibraryActivity : AppCompatActivity() {
                     item.consoleType?.let { launchConsole(it) }
                 }
             }
+            onSettingsTap = {
+                startActivity(Intent(this@LibraryActivity, SettingsActivity::class.java))
+            }
             onMenuTap = {
                 startActivity(Intent(this@LibraryActivity, BiosImportActivity::class.java))
             }
@@ -301,6 +305,7 @@ private class NewsstandLibraryView(context: Context) : View(context) {
 
     var onItemTap: ((LibraryItem) -> Unit)? = null
     var onItemHold: ((LibraryItem) -> Unit)? = null
+    var onSettingsTap: (() -> Unit)? = null
     var onMenuTap: (() -> Unit)? = null
 
     private val boxes = ConsoleBox.entries
@@ -309,8 +314,10 @@ private class NewsstandLibraryView(context: Context) : View(context) {
     private var visibleItems: List<LibraryItem> = emptyList()
 
     private val backBtnRect = RectF()
+    private val settingsBtnRect = RectF()
     private val menuBtnRect = RectF()
     private val tempRect = RectF()
+    private val gearPath = Path()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -319,6 +326,7 @@ private class NewsstandLibraryView(context: Context) : View(context) {
     private var pressedBoxIdx = -1
     private var pressedItemIdx = -1
     private var pressedBack = false
+    private var pressedSettings = false
     private var pressedMenu = false
     private var longPressFired = false
 
@@ -934,10 +942,11 @@ private class NewsstandLibraryView(context: Context) : View(context) {
 
         // Beveled wooden Menu icon button (☰) on top-right
         val btnW = 46f * d
+        val btnGap = 8f * d
         menuBtnRect.set(
-            w - 18f * d - btnW,
+            w - 16f * d - btnW,
             headerTop + (headerH - btnH) / 2f,
-            w - 18f * d,
+            w - 16f * d,
             headerTop + (headerH + btnH) / 2f
         )
         fill.shader = LinearGradient(
@@ -964,6 +973,61 @@ private class NewsstandLibraryView(context: Context) : View(context) {
             canvas.drawLine(lx1, ly, lx2, ly, stroke)
         }
         stroke.strokeCap = Paint.Cap.BUTT
+
+        // Beveled wooden Settings gear icon button directly left of ☰
+        settingsBtnRect.set(
+            menuBtnRect.left - btnGap - btnW,
+            headerTop + (headerH - btnH) / 2f,
+            menuBtnRect.left - btnGap,
+            headerTop + (headerH + btnH) / 2f
+        )
+        fill.shader = LinearGradient(
+            0f, settingsBtnRect.top, 0f, settingsBtnRect.bottom,
+            intArrayOf(
+                Color.parseColor(if (pressedSettings) "#A27742" else "#C99F66"),
+                Color.parseColor(if (pressedSettings) "#7A5224" else "#9E723C")
+            ),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(settingsBtnRect, btnR, btnR, fill)
+        fill.shader = null
+        stroke.color = Color.parseColor("#5B3A16")
+        stroke.strokeWidth = 1.4f * d
+        canvas.drawRoundRect(settingsBtnRect, btnR, btnR, stroke)
+
+        drawGearIcon(canvas, settingsBtnRect.centerX(), settingsBtnRect.centerY(), 11.2f * d)
+    }
+
+    private fun drawGearIcon(canvas: Canvas, cx: Float, cy: Float, outerR: Float) {
+        val teeth = 8
+        val innerR = outerR * 0.72f
+        val holeR = outerR * 0.34f
+        val step = (Math.PI * 2.0) / teeth
+        gearPath.reset()
+        for (i in 0 until teeth) {
+            val a0 = i * step
+            val a1 = a0 + step * 0.22
+            val a2 = a0 + step * 0.42
+            val a3 = a0 + step * 0.64
+            val x0 = cx + (kotlin.math.cos(a0) * innerR).toFloat()
+            val y0 = cy + (kotlin.math.sin(a0) * innerR).toFloat()
+            val x1 = cx + (kotlin.math.cos(a1) * outerR).toFloat()
+            val y1 = cy + (kotlin.math.sin(a1) * outerR).toFloat()
+            val x2 = cx + (kotlin.math.cos(a2) * outerR).toFloat()
+            val y2 = cy + (kotlin.math.sin(a2) * outerR).toFloat()
+            val x3 = cx + (kotlin.math.cos(a3) * innerR).toFloat()
+            val y3 = cy + (kotlin.math.sin(a3) * innerR).toFloat()
+            if (i == 0) gearPath.moveTo(x0, y0) else gearPath.lineTo(x0, y0)
+            gearPath.lineTo(x1, y1)
+            gearPath.lineTo(x2, y2)
+            gearPath.lineTo(x3, y3)
+        }
+        gearPath.close()
+        gearPath.addCircle(cx, cy, holeR, Path.Direction.CCW)
+        gearPath.fillType = Path.FillType.EVEN_ODD
+        fill.color = Color.parseColor("#FFF4DF")
+        canvas.drawPath(gearPath, fill)
+        gearPath.fillType = Path.FillType.WINDING
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -972,8 +1036,14 @@ private class NewsstandLibraryView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 longPressFired = false
-                if (menuBtnRect.insetContains(x, y, 10f)) {
+                if (menuBtnRect.insetContains(x, y, 8f)) {
                     pressedMenu = true
+                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    invalidate()
+                    return true
+                }
+                if (settingsBtnRect.insetContains(x, y, 8f)) {
+                    pressedSettings = true
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     invalidate()
                     return true
@@ -1019,7 +1089,13 @@ private class NewsstandLibraryView(context: Context) : View(context) {
                 if (pressedMenu) {
                     pressedMenu = false
                     invalidate()
-                    if (menuBtnRect.insetContains(x, y, 18f)) onMenuTap?.invoke()
+                    if (menuBtnRect.insetContains(x, y, 14f)) onMenuTap?.invoke()
+                    return true
+                }
+                if (pressedSettings) {
+                    pressedSettings = false
+                    invalidate()
+                    if (settingsBtnRect.insetContains(x, y, 14f)) onSettingsTap?.invoke()
                     return true
                 }
                 if (pressedBack) {
@@ -1055,6 +1131,7 @@ private class NewsstandLibraryView(context: Context) : View(context) {
                 pressedBoxIdx = -1
                 pressedItemIdx = -1
                 pressedBack = false
+                pressedSettings = false
                 pressedMenu = false
                 invalidate()
                 return true

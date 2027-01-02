@@ -577,6 +577,10 @@ impl GbaBus {
             self.apu.write_byte(offset, val);
             return;
         }
+        if offset <= 0x05F {
+            self.ppu.write_io_byte(offset, val);
+            return;
+        }
         let aligned = offset & !1;
         let cur = self.read_io16(aligned);
         let next = if (offset & 1) == 0 {

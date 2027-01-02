@@ -157,7 +157,8 @@ impl GbaEmulator {
                 } else {
                     960u32.saturating_sub(self.bus.ppu.cycle_acc).max(4)
                 };
-                let step = to_ppu.min(128);
+                let cap = if self.bus.timers.any_enabled() { 128 } else { 512 };
+                let step = to_ppu.min(cap);
                 self.bus.tick(step);
                 elapsed += step;
                 continue;

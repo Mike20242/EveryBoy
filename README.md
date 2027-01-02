@@ -36,7 +36,7 @@ Detailed guides are available in `docs/`:
 ## Features
 
 - **C++17 First-Startup Intro:** Animated `360×640` software-rendered splash (`libeveryboy_intro.so`) with 48 kHz stereo synthesized FM bell arpeggio & shimmer chime (tap anywhere to skip).
-- **3-Box Newsstand Bookshelf Library:** Skeuomorphic oak bookshelf home screen (`LibraryActivity`) with **GB**, **SNES**, and **GBA** collector boxes showing miniature previews and BIOS readiness counts; tapping a box opens its shelf, and the top-right beveled **`☰`** button opens **BIOS Manager** directly.
+- **3-Box Newsstand Bookshelf Library:** Skeuomorphic oak bookshelf home screen (`LibraryActivity`) with **GB**, **SNES**, and **GBA** collector boxes showing miniature previews and BIOS readiness counts; tapping a box opens its shelf, the top-right beveled **⚙** button opens the placeholder **Settings** screen, and the beveled **`☰`** button opens **BIOS Manager** directly.
 - **Console Wiki (Long-Press):** Hold any handheld inside a box (including placeholders) to open a Wikipedia-verified wiki sheet detailing model codes, release dates, CPU/display/audio specs, hardware overview, and milestones.
 - **Dynamic Portrait & Landscape Layouts:** Automatic `SENSOR_LANDSCAPE` orientation (with cutout inset handling) for **Original GBA** and **Game Boy Micro**, and portrait shells for all other consoles.
 - **Accurate SGB / SGB2 Borders:** Custom 4bpp borders resolve transparent color index `0` dynamically from the shared SNES backdrop (`CGRAM[0]` / `palettes[0][0]`), clear stale default border tiles on first custom upload, and hold border transitions cleanly until the SameBoy intro animation finishes.
@@ -45,7 +45,7 @@ Detailed guides are available in `docs/`:
 - **Pokémon GBA Wireless Link (AGB-015 RFU):** Two devices on the same Wi-Fi network or mobile hotspot running the same Pokémon GBA ROM (FireRed/LeafGreen/Emerald) can host, discover (`UDP 55110` broadcast), join by IP, and exchange RFU packets for Union Room / Direct Corner trading and battling.
 - **Import Battery (`.sav`) & Cross-Console Saves:** Override the active ROM's save directly from **Menu → Import Battery (.sav)**. All GB-family consoles (`DMG`, `GBP`, `GBC`, `SGB`, `SGB2`, and `GBA`/`GBA SP` GB/GBC compat mode) share unified `gb_<sha256>.sav` saves (with automatic legacy migration); native `.gba` cartridges share `gba_<sha256>.sav` across `GBA`, `GBA SP`, and `Game Boy Micro`.
 - **GBA Prototype BIOS Support:** Optionally import `gba_proto_bios.gba` (16 KB – 256 KB with valid ARM vectors) and toggle between retail `gba_bios.bin` and prototype BIOS right inside the menu.
-- **Debug-only FPS Counter:** Live FPS pill shown in **Debug** builds only (`BuildConfig.DEBUG`) and completely excluded from **Release** builds.
+- **Debug-only FPS Counter:** Live FPS pill shown in **Debug** builds only (`BuildConfig.DEBUG`) and disabled in **Release** builds.
 
 ## Required BIOS Files
 
@@ -140,8 +140,8 @@ export JAVA_HOME=/path/to/jdk-21   # or jdk-17
 ```
 
 Generated APKs:
-- **Debug (FPS counter ON):** `android/app/build/outputs/apk/debug/app-debug.apk`
-- **Release (FPS counter OFF):** `android/app/build/outputs/apk/release/app-release-unsigned.apk` (sign with your own keystore before installing)
+- **Debug (debug features ON):** `android/app/build/outputs/apk/debug/app-debug.apk`
+- **Release (debug features OFF):** `android/app/build/outputs/apk/release/app-release-unsigned.apk` (sign with your own keystore before installing)
 
 ### 4. Install via ADB
 

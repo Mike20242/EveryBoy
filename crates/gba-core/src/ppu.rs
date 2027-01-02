@@ -252,6 +252,94 @@ impl GbaPpu {
         }
     }
 
+    /// Byte-granular write to PPU I/O registers (`0x000..=0x05F`).
+    /// Preserves the untouched byte of write-only registers (`WIN0H/V`, `WIN1H/V`,
+    /// `BGxHOFS/VOFS`, `BGxPA..PD`, `BGxX/Y`, `MOSAIC`, `BLDY`) instead of reading back 0.
+    pub fn write_io_byte(&mut self, offset: u32, val: u8) {
+        let hi = (offset & 1) != 0;
+        let merge = |cur: u16| -> u16 {
+            if hi { (cur & 0x00FF) | ((val as u16) << 8) } else { (cur & 0xFF00) | (val as u16) }
+        };
+        match offset & !1 {
+            0x000 => self.dispcnt = merge(self.dispcnt),
+            0x004 => {
+                let next = merge(self.dispstat);
+                self.dispstat = (self.dispstat & 0x0007) | (next & 0xFF38);
+            }
+            0x008 => self.bgcnt[0] = merge(self.bgcnt[0]),
+            0x00A => self.bgcnt[1] = merge(self.bgcnt[1]),
+            0x00C => self.bgcnt[2] = merge(self.bgcnt[2]),
+            0x00E => self.bgcnt[3] = merge(self.bgcnt[3]),
+            0x010 => self.bghofs[0] = merge(self.bghofs[0]) & 0x01FF,
+            0x012 => self.bgvofs[0] = merge(self.bgvofs[0]) & 0x01FF,
+            0x014 => self.bghofs[1] = merge(self.bghofs[1]) & 0x01FF,
+            0x016 => self.bgvofs[1] = merge(self.bgvofs[1]) & 0x01FF,
+            0x018 => self.bghofs[2] = merge(self.bghofs[2]) & 0x01FF,
+            0x01A => self.bgvofs[2] = merge(self.bgvofs[2]) & 0x01FF,
+            0x01C => self.bghofs[3] = merge(self.bghofs[3]) & 0x01FF,
+            0x01E => self.bgvofs[3] = merge(self.bgvofs[3]) & 0x01FF,
+            0x020 => self.bg_pa[0] = merge(self.bg_pa[0] as u16) as i16,
+            0x022 => self.bg_pb[0] = merge(self.bg_pb[0] as u16) as i16,
+            0x024 => self.bg_pc[0] = merge(self.bg_pc[0] as u16) as i16,
+            0x026 => self.bg_pd[0] = merge(self.bg_pd[0] as u16) as i16,
+            0x028 => {
+                let lo = merge(self.bg_x_latch[0] as u16);
+                self.bg_x_latch[0] = (self.bg_x_latch[0] & !0xFFFF) | lo as i32;
+                self.bg_x_int[0] = sign_extend_28(self.bg_x_latch[0]);
+            }
+            0x02A => {
+                let h = merge((self.bg_x_latch[0] >> 16) as u16);
+                self.bg_x_latch[0] = (self.bg_x_latch[0] & 0xFFFF) | ((h as i32) << 16);
+                self.bg_x_int[0] = sign_extend_28(self.bg_x_latch[0]);
+            }
+            0x02C => {
+                let lo = merge(self.bg_y_latch[0] as u16);
+                self.bg_y_latch[0] = (self.bg_y_latch[0] & !0xFFFF) | lo as i32;
+                self.bg_y_int[0] = sign_extend_28(self.bg_y_latch[0]);
+            }
+            0x02E => {
+                let h = merge((self.bg_y_latch[0] >> 16) as u16);
+                self.bg_y_latch[0] = (self.bg_y_latch[0] & 0xFFFF) | ((h as i32) << 16);
+                self.bg_y_int[0] = sign_extend_28(self.bg_y_latch[0]);
+            }
+            0x030 => self.bg_pa[1] = merge(self.bg_pa[1] as u16) as i16,
+            0x032 => self.bg_pb[1] = merge(self.bg_pb[1] as u16) as i16,
+            0x034 => self.bg_pc[1] = merge(self.bg_pc[1] as u16) as i16,
+            0x036 => self.bg_pd[1] = merge(self.bg_pd[1] as u16) as i16,
+            0x038 => {
+                let lo = merge(self.bg_x_latch[1] as u16);
+                self.bg_x_latch[1] = (self.bg_x_latch[1] & !0xFFFF) | lo as i32;
+                self.bg_x_int[1] = sign_extend_28(self.bg_x_latch[1]);
+            }
+            0x03A => {
+                let h = merge((self.bg_x_latch[1] >> 16) as u16);
+                self.bg_x_latch[1] = (self.bg_x_latch[1] & 0xFFFF) | ((h as i32) << 16);
+                self.bg_x_int[1] = sign_extend_28(self.bg_x_latch[1]);
+            }
+            0x03C => {
+                let lo = merge(self.bg_y_latch[1] as u16);
+                self.bg_y_latch[1] = (self.bg_y_latch[1] & !0xFFFF) | lo as i32;
+                self.bg_y_int[1] = sign_extend_28(self.bg_y_latch[1]);
+            }
+            0x03E => {
+                let h = merge((self.bg_y_latch[1] >> 16) as u16);
+                self.bg_y_latch[1] = (self.bg_y_latch[1] & 0xFFFF) | ((h as i32) << 16);
+                self.bg_y_int[1] = sign_extend_28(self.bg_y_latch[1]);
+            }
+            0x040 => self.win0h = merge(self.win0h),
+            0x042 => self.win1h = merge(self.win1h),
+            0x044 => self.win0v = merge(self.win0v),
+            0x046 => self.win1v = merge(self.win1v),
+            0x048 => self.winin = merge(self.winin) & 0x3F3F,
+            0x04A => self.winout = merge(self.winout) & 0x3F3F,
+            0x04C => self.mosaic = merge(self.mosaic),
+            0x050 => self.bldcnt = merge(self.bldcnt) & 0x3FFF,
+            0x052 => self.bldalpha = merge(self.bldalpha) & 0x1F1F,
+            0x054 => self.bldy = merge(self.bldy) & 0x001F,
+            _ => {}
+        }
+    }
+
     #[inline]
     pub fn tick(&mut self, cycles: u32) -> PpuTickResult {
         self.cycle_acc += cycles;
@@ -326,11 +414,6 @@ impl GbaPpu {
     fn read_pal_color(&self, index: usize) -> u16 {
         let off = (index * 2) & 0x3FE;
         u16::from_le_bytes([self.palette[off], self.palette[off + 1]]) & 0x7FFF
-    }
-
-    #[inline]
-    fn bgr555_to_rgba(&self, color: u16) -> [u8; 4] {
-        bgr555_to_rgba_cc(color, self.color_correction)
     }
 
     fn render_scanline(&mut self, y: usize) {
@@ -507,6 +590,8 @@ impl GbaPpu {
         let eva = (self.bldalpha & 0x1F).min(16) as u32;
         let evb = ((self.bldalpha >> 8) & 0x1F).min(16) as u32;
         let evy = (self.bldy & 0x1F).min(16) as u32;
+        let cc = self.color_correction;
+        let dst_row = &mut self.framebuffer[row_off..row_off + SCREEN_WIDTH * 4];
 
         for x in 0..SCREEN_WIDTH {
             let t = self.top[x];
@@ -515,7 +600,7 @@ impl GbaPpu {
             let t_first = (self.bldcnt & (1 << t.kind)) != 0;
             let b_second = (self.bldcnt & (1 << (8 + b.kind))) != 0;
 
-            let final_color = if t.semi_transparent && b_second {
+            let final_color = if allow_fx && t.semi_transparent && b_second {
                 blend_alpha(t.color, b.color, eva, evb)
             } else if allow_fx && t_first {
                 match effect {
@@ -528,9 +613,9 @@ impl GbaPpu {
                 t.color
             };
 
-            let rgba = self.bgr555_to_rgba(final_color);
-            let px = row_off + x * 4;
-            self.framebuffer[px..px + 4].copy_from_slice(&rgba);
+            let rgba = bgr555_to_rgba_cc(final_color, cc);
+            let px = x * 4;
+            dst_row[px..px + 4].copy_from_slice(&rgba);
         }
     }
 
@@ -569,36 +654,49 @@ impl GbaPpu {
         let cnt = self.bgcnt[bg];
         let prio = (cnt & 0x03) as u8;
         let char_base = (((cnt >> 2) & 0x03) as usize) * 0x4000;
+        let mosaic_on = (cnt & 0x0040) != 0 && self.mosaic != 0;
         let is_8bpp = (cnt & 0x0080) != 0;
         let screen_base = (((cnt >> 8) & 0x1F) as usize) * 0x0800;
         let size = (cnt >> 14) & 0x03;
 
         let map_w = if (size & 1) != 0 { 512 } else { 256 };
         let map_h = if (size & 2) != 0 { 512 } else { 256 };
+        let map_w_mask = map_w - 1;
+        let map_h_mask = map_h - 1;
+
+        let (mos_h, mos_v) = if mosaic_on {
+            ((self.mosaic & 0x0F) as usize + 1, ((self.mosaic >> 4) & 0x0F) as usize + 1)
+        } else {
+            (1, 1)
+        };
+        let eff_y = if mos_v > 1 { y - (y % mos_v) } else { y };
 
         let hofs = self.bghofs[bg] as usize;
         let vofs = self.bgvofs[bg] as usize;
-        let py = (y + vofs) % map_h;
-        let tile_row = py / 8;
+        let py = (eff_y + vofs) & map_h_mask;
+        let tile_row = py >> 3;
         let ty = py & 7;
+        let sb_row_base = screen_base + if tile_row >= 32 {
+            if (size & 1) != 0 { 0x1000 } else { 0x0800 }
+        } else {
+            0
+        };
+        let row_map_off = sb_row_base + (tile_row & 31) * 64;
+        let win_bit = 1u8 << bg;
+        let any_win = (self.dispcnt & 0xE000) != 0;
+        let kind = bg as u8;
 
         for x in 0..SCREEN_WIDTH {
-            if (win_masks[x] & (1 << bg)) == 0 {
+            if any_win && (win_masks[x] & win_bit) == 0 {
                 continue;
             }
-            let px = (x + hofs) % map_w;
-            let tile_col = px / 8;
+            let eff_x = if mos_h > 1 { x - (x % mos_h) } else { x };
+            let px = (eff_x + hofs) & map_w_mask;
+            let tile_col = px >> 3;
             let tx = px & 7;
 
-            // Screen block index for 256x256..512x512 layouts
-            let mut sb = screen_base;
-            if tile_col >= 32 {
-                sb += 0x0800;
-            }
-            if tile_row >= 32 {
-                sb += if (size & 1) != 0 { 0x1000 } else { 0x0800 };
-            }
-            let entry_off = sb + (tile_row & 31) * 64 + (tile_col & 31) * 2;
+            let sb_off = if tile_col >= 32 { row_map_off + 0x0800 } else { row_map_off };
+            let entry_off = sb_off + (tile_col & 31) * 2;
             if entry_off + 1 >= 0x10000 {
                 continue;
             }
@@ -633,7 +731,7 @@ impl GbaPpu {
                 LayerPixel {
                     color,
                     prio,
-                    kind: bg as u8,
+                    kind,
                     semi_transparent: false,
                 },
             );
@@ -798,6 +896,7 @@ impl GbaPpu {
             }
             let semi = obj_mode == 1;
             let is_win = obj_mode == 2;
+            let mosaic_on = (attr0 & 0x1000) != 0 && self.mosaic != 0;
             let is_8bpp = (attr0 & 0x2000) != 0;
             let shape = (attr0 >> 14) & 0x03;
             let size = (attr1 >> 14) & 0x03;
@@ -813,6 +912,14 @@ impl GbaPpu {
             if ly < sy || ly >= sy + box_h {
                 continue;
             }
+
+            let obj_mos_h = if mosaic_on { ((self.mosaic >> 8) & 0x0F) as i32 + 1 } else { 1 };
+            let obj_mos_v = if mosaic_on { ((self.mosaic >> 12) & 0x0F) as i32 + 1 } else { 1 };
+            let eff_ly = if obj_mos_v > 1 {
+                (ly - (ly % obj_mos_v)).clamp(sy, sy + box_h - 1)
+            } else {
+                ly
+            };
 
             let mut sx = (attr1 & 0x1FF) as i32;
             if sx >= 240 {
@@ -852,7 +959,7 @@ impl GbaPpu {
                 tile_num &= !1;
             }
 
-            let dy = ly - sy - box_h / 2;
+            let dy = eff_ly - sy - box_h / 2;
             for col in 0..box_w {
                 let x = sx + col;
                 if x < 0 || x >= SCREEN_WIDTH as i32 {
@@ -862,9 +969,15 @@ impl GbaPpu {
                 if !is_win && prio >= self.obj_prio[xu] {
                     continue;
                 }
+                let eff_col = if obj_mos_h > 1 {
+                    let snapped_x = x - (x % obj_mos_h);
+                    (snapped_x - sx).clamp(0, box_w - 1)
+                } else {
+                    col
+                };
 
                 let (tx, ty) = if is_affine {
-                    let dx = col - box_w / 2;
+                    let dx = eff_col - box_w / 2;
                     let rx = ((pa * dx + pb * dy) >> 8) + w / 2;
                     let ry = ((pc * dx + pd * dy) >> 8) + h / 2;
                     if rx < 0 || ry < 0 || rx >= w || ry >= h {
@@ -872,8 +985,8 @@ impl GbaPpu {
                     }
                     (rx as usize, ry as usize)
                 } else {
-                    let rx = if hflip { w - 1 - col } else { col };
-                    let ry = if vflip { h - 1 - (ly - sy) } else { ly - sy };
+                    let rx = if hflip { w - 1 - eff_col } else { eff_col };
+                    let ry = if vflip { h - 1 - (eff_ly - sy) } else { eff_ly - sy };
                     (rx as usize, ry as usize)
                 };
 
